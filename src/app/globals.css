@@ -634,14 +634,21 @@
     opacity: 0;
     translate: 0 var(--reveal-y, 22px);
   }
-  /* Cards fade in by themselves (each glass and its shadow) while the
-     reveal only slides. An ancestor's opacity cuts the glass off from the
-     page behind it: the card would fade in clear and frost over at the end. */
-  .js .reveal[data-reveal="pending"]:has(.glass-card) {
+  /* Glass fades in by itself while the reveal only slides: an ancestor's
+     opacity cuts the glass off from the page behind it, so it would fade in
+     clear and frost over at the end. A card's glass and its shadow fade (see
+     .glass-card), a heading's glass button fades, and the rest of the
+     reveal fades child by child, leaving out the children that hold glass. */
+  .js .reveal[data-reveal="pending"]:has(.glass) {
     opacity: 1;
   }
-  .js .reveal[data-reveal="pending"] .glass-card::before,
-  .js .reveal[data-reveal="pending"] .glass-card > .glass {
+  .reveal:has(.glass) > :not(:has(.glass)) {
+    transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1)
+      var(--reveal-delay, 0s);
+  }
+  .js .reveal[data-reveal="pending"]:has(.glass) > :not(:has(.glass)),
+  .js .reveal[data-reveal="pending"] .glass,
+  .js .reveal[data-reveal="pending"] .glass-card::before {
     opacity: 0;
   }
 
@@ -690,8 +697,9 @@
       opacity: 1;
       translate: none;
     }
-    .js .reveal[data-reveal="pending"] .glass-card::before,
-    .js .reveal[data-reveal="pending"] .glass-card > .glass {
+    .js .reveal[data-reveal="pending"]:has(.glass) > :not(:has(.glass)),
+    .js .reveal[data-reveal="pending"] .glass,
+    .js .reveal[data-reveal="pending"] .glass-card::before {
       opacity: 1;
     }
     .word-in,
@@ -704,14 +712,16 @@
   }
 
   /* Paper never scrolls anything into view, so the reveals would leave every
-     page after the first blank. */
+     page after the first blank. The glass's own fades are declared as
+     utilities, which outrank this layer: only !important stops them. */
   @media print {
     .js .reveal[data-reveal="pending"],
-    .js .reveal[data-reveal="pending"] .glass-card::before,
-    .js .reveal[data-reveal="pending"] .glass-card > .glass {
+    .js .reveal[data-reveal="pending"]:has(.glass) > :not(:has(.glass)),
+    .js .reveal[data-reveal="pending"] .glass,
+    .js .reveal[data-reveal="pending"] .glass-card::before {
       opacity: 1;
       translate: none;
-      transition: none;
+      transition: none !important;
     }
   }
 }

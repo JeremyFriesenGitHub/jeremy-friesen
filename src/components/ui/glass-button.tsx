@@ -48,7 +48,9 @@ export function GlassButton({
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       className={cn(
         // The pull follows quickly, then springs home (see useMagnetic).
-        "inline-flex items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-[translate,scale,box-shadow,background-color,border-color,transform] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.96] data-magnet:duration-150 data-magnet:ease-out",
+        // Opacity is listed for a scroll reveal, where glass fades by
+        // itself (see .reveal in globals.css).
+        "inline-flex items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition-[translate,scale,box-shadow,background-color,border-color,transform,opacity] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.96] data-magnet:duration-150 data-magnet:ease-out",
         variants[variant],
         sizes[size],
         className,

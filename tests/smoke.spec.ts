@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { requiredRatio, worstContrast } from "./contrast";
 
 type Theme = "light" | "dark";
@@ -459,39 +459,54 @@ test("a card casts its drop shadow beside its glass, not from it", async ({
   expect(cast).toContain("28px 64px -28px");
 });
 
-test("a card fades in frosted: the reveal slides it, the glass fades itself", async ({
+test("glass fades in frosted: the reveal slides it, the glass fades itself", async ({
   page,
 }) => {
   await openHome(page, "dark");
   // Slowed down, so the middle of the fade can be read.
   await page.addStyleTag({
     content:
-      "html { scroll-behavior: auto !important } .reveal, .glass-card > .glass, .glass-card::before { transition-duration: 6s !important }",
+      "html { scroll-behavior: auto !important } .reveal, .reveal *, .reveal *::before { transition-duration: 6s !important }",
   });
-  const reveal = page
+  const opacity = (el: Locator) =>
+    el.evaluate((e) => Number(getComputedStyle(e).opacity));
+  const midFade = async (el: Locator) => {
+    const o = await opacity(el);
+    expect(o).toBeGreaterThan(0);
+    expect(o).toBeLessThan(1);
+  };
+
+  // A card: an ancestor below full opacity would cut its glass off from
+  // the page behind it, so the reveal itself stays opaque.
+  const card = page
     .locator("#community .reveal", { has: page.locator(".glass-card") })
     .first();
-  const glass = reveal.locator(".glass-card > .glass");
-  await expect(reveal).toHaveAttribute("data-reveal", "pending");
-  await reveal.scrollIntoViewIfNeeded();
-  await expect(reveal).toHaveAttribute("data-reveal", "shown");
+  await expect(card).toHaveAttribute("data-reveal", "pending");
+  await card.scrollIntoViewIfNeeded();
+  await expect(card).toHaveAttribute("data-reveal", "shown");
   await page.waitForTimeout(1500);
-  // Mid-fade: an ancestor below full opacity would cut the glass off from
-  // the page behind it, so the reveal itself stays opaque.
-  expect(await reveal.evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
-  const fading = Number(
-    await glass.evaluate((e) => getComputedStyle(e).opacity),
-  );
-  expect(fading).toBeGreaterThan(0);
-  expect(fading).toBeLessThan(1);
-  // A heading's reveal has no card in it and still fades as a whole.
-  const heading = page.locator("#community .reveal").filter({
-    hasNot: page.locator(".glass-card"),
+  expect(await opacity(card)).toBe(1);
+  await midFade(card.locator(".glass-card > .glass"));
+  // A heading with no glass in it still fades as a whole.
+  const plain = page.locator("#community .reveal").filter({
+    hasNot: page.locator(".glass"),
   });
+  await expect(plain).toHaveAttribute("data-reveal", "shown");
+  await midFade(plain);
+
+  // A heading with a glass button: the text fades, and so does the button
+  // by itself.
+  const heading = page
+    .locator("#projects .reveal", {
+      has: page.getByRole("link", { name: "All repositories" }),
+    })
+    .first();
+  await heading.scrollIntoViewIfNeeded();
   await expect(heading).toHaveAttribute("data-reveal", "shown");
-  expect(
-    Number(await heading.evaluate((e) => getComputedStyle(e).opacity)),
-  ).toBeLessThan(1);
+  await page.waitForTimeout(1500);
+  expect(await opacity(heading)).toBe(1);
+  await midFade(heading.getByRole("heading", { level: 2 }).locator(".."));
+  await midFade(heading.getByRole("link", { name: "All repositories" }));
 });
 
 test("the hero's looping animations hold still while it is out of view", async ({
