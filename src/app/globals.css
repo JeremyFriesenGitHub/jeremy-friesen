@@ -317,7 +317,8 @@
  *                that follow the pointer via --mx/--my (set by
  *                usePointerGlow). The drop shadow is
  *                --glass-drop, so a hover can deepen it without replacing the
- *                inset lights.
+ *                inset lights. Cards cast theirs from beside the glass
+ *                instead (.glass-card).
  *  .glass-strong more opaque variant for the mobile menu.
  *  .glass-clear  the floating navbar's glass: its own tint, edge and top
  *                sheen (the -clear tokens), tuned to the nav links' contrast
@@ -461,6 +462,35 @@
   backdrop-filter: var(--lens, blur(var(--glass-blur))) saturate(180%);
 }
 
+/* A card (see GlassCard): a box that carries the lift and the drift, with
+   the glass inside it and the card's drop shadow cast by its ::before,
+   beside the glass rather than by the glass. A backdrop-filter element is
+   drawn into a surface of its own, which its own shadow would stretch well
+   past the card on every side, and that whole surface is drawn again on
+   every scroll and lamp frame; beside it, the shadow is painted once with
+   the page. Outer shadows never paint under their own box, so the glass has
+   nothing new behind it. Both parts fade in by themselves on a scroll
+   reveal (see .reveal), delayed by the reveal's stagger. */
+@utility glass-card {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: var(--glass-drop, 0 28px 64px -28px var(--glass-shadow));
+    transition:
+      opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0s),
+      box-shadow 0.3s ease-out;
+  }
+  & > .glass {
+    --glass-drop: 0 0 #0000;
+    transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1)
+      var(--reveal-delay, 0s);
+  }
+}
+
 /* Drifts toward the pointer (--tx/--ty, set by usePointerGlow) and springs
    back when it leaves. */
 @utility glass-follow {
@@ -597,12 +627,29 @@
      marked <html class="js">, so content is never trapped invisible. */
   .reveal {
     transition:
-      opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
-      translate 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+      opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0s),
+      translate 0.7s cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0s);
   }
   .js .reveal[data-reveal="pending"] {
     opacity: 0;
     translate: 0 var(--reveal-y, 22px);
+  }
+  /* Glass fades in by itself while the reveal only slides: an ancestor's
+     opacity cuts the glass off from the page behind it, so it would fade in
+     clear and frost over at the end. A card's glass and its shadow fade (see
+     .glass-card), a heading's glass button fades, and the rest of the
+     reveal fades child by child, leaving out the children that hold glass. */
+  .js .reveal[data-reveal="pending"]:has(.glass) {
+    opacity: 1;
+  }
+  .reveal:has(.glass) > :not(:has(.glass)) {
+    transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1)
+      var(--reveal-delay, 0s);
+  }
+  .js .reveal[data-reveal="pending"]:has(.glass) > :not(:has(.glass)),
+  .js .reveal[data-reveal="pending"] .glass,
+  .js .reveal[data-reveal="pending"] .glass-card::before {
+    opacity: 0;
   }
 
   /* Collapsible grid (see components/ui/show-more.tsx): the first eight
@@ -650,6 +697,11 @@
       opacity: 1;
       translate: none;
     }
+    .js .reveal[data-reveal="pending"]:has(.glass) > :not(:has(.glass)),
+    .js .reveal[data-reveal="pending"] .glass,
+    .js .reveal[data-reveal="pending"] .glass-card::before {
+      opacity: 1;
+    }
     .word-in,
     .word-out {
       animation: none;
@@ -660,12 +712,16 @@
   }
 
   /* Paper never scrolls anything into view, so the reveals would leave every
-     page after the first blank. */
+     page after the first blank. The glass's own fades are declared as
+     utilities, which outrank this layer: only !important stops them. */
   @media print {
-    .js .reveal[data-reveal="pending"] {
+    .js .reveal[data-reveal="pending"],
+    .js .reveal[data-reveal="pending"]:has(.glass) > :not(:has(.glass)),
+    .js .reveal[data-reveal="pending"] .glass,
+    .js .reveal[data-reveal="pending"] .glass-card::before {
       opacity: 1;
       translate: none;
-      transition: none;
+      transition: none !important;
     }
   }
 }

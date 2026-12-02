@@ -55,7 +55,9 @@ export function Reveal({
       style={
         {
           "--reveal-y": `${y}px`,
-          transitionDelay: delay ? `${delay}s` : undefined,
+          // A variable rather than transition-delay: a card inside fades
+          // in by itself and takes the same stagger (see globals.css).
+          "--reveal-delay": delay ? `${delay}s` : undefined,
         } as CSSProperties
       }
     >
