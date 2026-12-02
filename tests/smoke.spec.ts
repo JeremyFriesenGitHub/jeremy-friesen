@@ -391,9 +391,11 @@ test("the lamp keeps moving while the page scrolls", async ({ page }) => {
     await page.waitForTimeout(50);
   }
   const during = (await draws()) - before;
-  // Below the hero the lamp runs at up to 20 fps; a slow software GPU
-  // manages fewer, but a lamp that held still would draw none at all.
-  expect(during, "lamp frames drawn while scrolling").toBeGreaterThan(5);
+  // Below the hero the lamp runs at up to 20 fps, so two seconds and more
+  // of scrolling make dozens of frames even on a slow software GPU. A lamp
+  // that held still while scrolling drew only in the odd gap between
+  // wheel turns: four here.
+  expect(during, "lamp frames drawn while scrolling").toBeGreaterThan(15);
 });
 
 test("every card follows the mouse, the stats, judging and footer cards too", async ({
@@ -466,7 +468,9 @@ test("a card fades in frosted: the reveal slides it, the glass fades itself", as
     content:
       "html { scroll-behavior: auto !important } .reveal, .glass-card > .glass, .glass-card::before { transition-duration: 6s !important }",
   });
-  const reveal = page.locator("#community .reveal").first();
+  const reveal = page
+    .locator("#community .reveal", { has: page.locator(".glass-card") })
+    .first();
   const glass = reveal.locator(".glass-card > .glass");
   await expect(reveal).toHaveAttribute("data-reveal", "pending");
   await reveal.scrollIntoViewIfNeeded();
