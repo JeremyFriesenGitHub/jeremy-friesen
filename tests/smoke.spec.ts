@@ -358,6 +358,138 @@ test("cards keep the plain frost, without a lens to redraw", async ({
   for (const f of filters) expect(f).toMatch(/^blur\(/);
 });
 
+test("the lamp keeps moving while the page scrolls", async ({ page }) => {
+  // Counts the lamp's frames: a draw is one frame of the wax.
+  await page.addInitScript(() => {
+    const w = window as unknown as { lampDraws: number };
+    w.lampDraws = 0;
+    const proto = WebGLRenderingContext.prototype;
+    type Draw = (
+      this: WebGLRenderingContext,
+      mode: number,
+      first: number,
+      count: number,
+    ) => void;
+    const draw = Object.getOwnPropertyDescriptor(proto, "drawArrays")!
+      .value as Draw;
+    proto.drawArrays = function (this: WebGLRenderingContext, ...args) {
+      w.lampDraws++;
+      draw.apply(this, args);
+    };
+  });
+  await openHome(page, "dark");
+  await page.addStyleTag({
+    content: "html { scroll-behavior: auto !important }",
+  });
+  const draws = () =>
+    page.evaluate(() => (window as unknown as { lampDraws: number }).lampDraws);
+  await page.mouse.move(640, 400);
+  const before = await draws();
+  // Two seconds of steady wheel scrolling, down past the hero and on.
+  for (let i = 0; i < 40; i++) {
+    await page.mouse.wheel(0, 90);
+    await page.waitForTimeout(50);
+  }
+  const during = (await draws()) - before;
+  // Below the hero the lamp runs at up to 20 fps; a slow software GPU
+  // manages fewer, but a lamp that held still would draw none at all.
+  expect(during, "lamp frames drawn while scrolling").toBeGreaterThan(5);
+});
+
+test("every card follows the mouse, the stats, judging and footer cards too", async ({
+  page,
+}) => {
+  await openHome(page, "dark");
+  await page.addStyleTag({
+    content: "html { scroll-behavior: auto !important }",
+  });
+  // Every card-shaped glass on the page sits in a box that drifts.
+  const loose = await page
+    .locator("main .glass.rounded-3xl, footer .glass.rounded-3xl")
+    .evaluateAll(
+      (els) =>
+        els.filter((e) => !e.parentElement?.matches(".glass-card.glass-follow"))
+          .length,
+    );
+  expect(loose, "cards that do not follow the mouse").toBe(0);
+
+  const cards = {
+    "a hackathon stat": page
+      .locator("#hackathons ul.grid-cols-3 .glass-card")
+      .first(),
+    "judging and mentoring": page.locator("#hackathons .glass-card", {
+      has: page.getByRole("heading", { name: "Judging & mentoring" }),
+    }),
+    "the footer": page.locator("footer .glass-card"),
+  };
+  for (const [name, card] of Object.entries(cards)) {
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toBeInViewport();
+    const c = (await card.boundingBox())!;
+    await page.mouse.move(c.x + 20, c.y + 20);
+    await page.mouse.move(c.x + c.width - 40, c.y + 30, { steps: 3 });
+    await expect
+      .poll(
+        () =>
+          card.evaluate(
+            (e) => new DOMMatrixReadOnly(getComputedStyle(e).transform).m41,
+          ),
+        { message: `${name} drifted toward the pointer` },
+      )
+      .toBeGreaterThan(1);
+    await page.mouse.move(0, 0);
+  }
+});
+
+test("a card casts its drop shadow beside its glass, not from it", async ({
+  page,
+}) => {
+  await openHome(page, "light");
+  const card = page.locator("#experience .glass-card").first();
+  const glass = card.locator(":scope > .glass");
+  // The glass keeps its inset lights; its own outer shadow is empty.
+  const own = await glass.evaluate((e) => getComputedStyle(e).boxShadow);
+  expect(own).toContain("inset");
+  expect(own).toMatch(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/);
+  const cast = await card.evaluate(
+    (e) => getComputedStyle(e, "::before").boxShadow,
+  );
+  expect(cast).toContain("28px 64px -28px");
+});
+
+test("a card fades in frosted: the reveal slides it, the glass fades itself", async ({
+  page,
+}) => {
+  await openHome(page, "dark");
+  // Slowed down, so the middle of the fade can be read.
+  await page.addStyleTag({
+    content:
+      "html { scroll-behavior: auto !important } .reveal, .glass-card > .glass, .glass-card::before { transition-duration: 6s !important }",
+  });
+  const reveal = page.locator("#community .reveal").first();
+  const glass = reveal.locator(".glass-card > .glass");
+  await expect(reveal).toHaveAttribute("data-reveal", "pending");
+  await reveal.scrollIntoViewIfNeeded();
+  await expect(reveal).toHaveAttribute("data-reveal", "shown");
+  await page.waitForTimeout(1500);
+  // Mid-fade: an ancestor below full opacity would cut the glass off from
+  // the page behind it, so the reveal itself stays opaque.
+  expect(await reveal.evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+  const fading = Number(
+    await glass.evaluate((e) => getComputedStyle(e).opacity),
+  );
+  expect(fading).toBeGreaterThan(0);
+  expect(fading).toBeLessThan(1);
+  // A heading's reveal has no card in it and still fades as a whole.
+  const heading = page.locator("#community .reveal").filter({
+    hasNot: page.locator(".glass-card"),
+  });
+  await expect(heading).toHaveAttribute("data-reveal", "shown");
+  expect(
+    Number(await heading.evaluate((e) => getComputedStyle(e).opacity)),
+  ).toBeLessThan(1);
+});
+
 test("the hero's looping animations hold still while it is out of view", async ({
   page,
 }) => {
@@ -496,7 +628,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         .querySelector("#projects")!
         .scrollIntoView({ behavior: "instant" }),
     );
-    const card = page.locator("#projects .grid > * > .glass").first();
+    // The drift is on the box around the glass (see GlassCard).
+    const card = page.locator("#projects .glass-card").first();
     const c = (await card.boundingBox())!;
     await page.mouse.move(c.x + c.width - 40, c.y + 40, { steps: 3 });
     await page.waitForTimeout(500);

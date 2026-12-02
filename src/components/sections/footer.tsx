@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import Image from "next/image";
+import { GlassCard } from "~/components/ui/glass-card";
 import { Icon } from "~/components/ui/icon";
 import { Monogram } from "~/components/ui/monogram";
 import { Year } from "~/components/ui/year";
@@ -123,7 +124,11 @@ export function Footer() {
 
   return (
     <footer className="relative z-10 px-4 pt-4 pb-6 sm:px-6 sm:pb-8">
-      <div className="glass mx-auto max-w-6xl rounded-3xl p-6 sm:p-8">
+      <GlassCard
+        press={false}
+        outerClassName="mx-auto max-w-6xl"
+        className="p-6 sm:p-8"
+      >
         <div className="flex flex-col gap-10 md:flex-row md:items-start md:justify-between">
           <div className="max-w-sm">
             <a
@@ -244,7 +249,7 @@ export function Footer() {
             Source on GitHub
           </a>
         </div>
-      </div>
+      </GlassCard>
     </footer>
   );
 }

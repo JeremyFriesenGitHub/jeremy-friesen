@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { copy } from "~/data/copy";
 import { LuArrowLeft } from "react-icons/lu";
 import { GlassButton } from "~/components/ui/glass-button";
+import { GlassCard } from "~/components/ui/glass-card";
 
 export const metadata: Metadata = {
   title: "Page not found",
@@ -19,7 +20,11 @@ export default function NotFound() {
       id="main"
       className="relative z-10 flex min-h-dvh items-center justify-center px-4 py-20 sm:px-6"
     >
-      <div className="glass w-full max-w-lg rounded-3xl p-8 text-center sm:p-10">
+      <GlassCard
+        press={false}
+        outerClassName="w-full max-w-lg"
+        className="p-8 text-center sm:p-10"
+      >
         <p className="font-mono text-xs font-semibold tracking-[0.22em] text-primary-strong uppercase">
           404
         </p>
@@ -35,7 +40,7 @@ export default function NotFound() {
           <LuArrowLeft size={16} aria-hidden="true" />
           Back home
         </GlassButton>
-      </div>
+      </GlassCard>
     </main>
   );
 }

@@ -61,16 +61,18 @@ export function Hackathons() {
       <Reveal>
         <ul className="mb-6 grid grid-cols-3 gap-3 sm:gap-5">
           {stats.map((s) => (
-            <li
-              key={s.label}
-              className="glass rounded-3xl px-3 py-4 text-center sm:px-6 sm:py-6"
-            >
-              <span className="block text-liquid text-3xl font-bold tracking-tight sm:text-4xl">
-                {s.value}
-              </span>
-              <span className="mt-1 block text-xs text-muted-foreground sm:text-sm">
-                {s.label}
-              </span>
+            <li key={s.label} className="h-full">
+              <GlassCard
+                press={false}
+                className="px-3 py-4 text-center sm:px-6 sm:py-6"
+              >
+                <span className="block text-liquid text-3xl font-bold tracking-tight sm:text-4xl">
+                  {s.value}
+                </span>
+                <span className="mt-1 block text-xs text-muted-foreground sm:text-sm">
+                  {s.label}
+                </span>
+              </GlassCard>
             </li>
           ))}
         </ul>
@@ -192,7 +194,7 @@ export function Hackathons() {
       {/* The other side of the table. */}
       <Reveal className="mt-6">
         <GlassCard
-          interactive={false}
+          press={false}
           className="flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-center lg:gap-8"
         >
           <div className="flex items-center gap-3 lg:w-56 lg:shrink-0">

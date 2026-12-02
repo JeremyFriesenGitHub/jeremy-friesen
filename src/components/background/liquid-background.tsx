@@ -8,10 +8,13 @@ import { useEffect, useRef, useState } from "react";
  * by a single-triangle WebGL pass.
  *
  * Performance budget:
- *  - renders at ~0.5× device pixels (the field is smooth, so this is invisible)
+ *  - renders at under half the device pixels (the field is smooth, so this
+ *    is invisible) and works out every blob in a single pass per pixel
  *  - capped at 30 fps in the hero and 20 fps once scrolled past it
- *  - holds still while the page scrolls: each lamp frame makes every glass
- *    panel on screen redraw its backdrop, which scrolling already does
+ *  - keeps moving while the page scrolls: scrolling already makes every
+ *    glass panel on screen redraw its backdrop on each frame, so a lamp
+ *    frame drawn then adds only the lamp itself (holding it still made the
+ *    background stop and start with every scroll)
  *  - pauses when the tab is hidden; draws one static frame for reduced-motion
  *    or data-saver users; falls back to CSS blobs without WebGL
  *  - blob motion is computed in JS (doubles) every frame; the shader needs
@@ -35,8 +38,12 @@ const LAMP_DIM = { dark: 0.48, light: 0.4 } as const;
 /** How strongly the wax swells toward the mouse (0 is none). */
 const PULL = 0.32;
 
-/** Quiet time after the last scroll event before the lamp moves again. */
-const SCROLL_SETTLE_MS = 150;
+/**
+ * Drawing-buffer pixels per CSS pixel (before the 1.5 cap on device pixels).
+ * The field has no hard edges, so the GPU upscale hides the difference; each
+ * step down saves a share of every frame's fill.
+ */
+const SCALE = { fine: 0.45, coarse: 0.38 } as const;
 
 const VERT = `attribute vec2 a_pos;void main(){gl_Position=vec4(a_pos,0.0,1.0);}`;
 
@@ -105,21 +112,13 @@ void main(){
 
   // Steep metaball kernel (r^4 / d^4): blobs only merge when they nearly
   // touch, and distant wax never tints the whole screen on narrow phones.
-  // Distances are scaled by 4 and the gradient is normalised by (1+f) inside
-  // the loop to keep the intermediates well conditioned.
+  // Distances are scaled by 4 to keep the intermediates well conditioned.
+  // One pass over the blobs: the gradient's 1/(1+f)^2 normalisation is the
+  // same for every blob, so it is applied once the field is summed.
   float f=0.0;
-  for(int i=0;i<${BLOB_COUNT};i++){
-    vec4 b=u_b[i];
-    vec2 d=(w-b.xy)*4.0;
-    d.y/=b.w;
-    float dd=dot(d,d)+0.01;
-    float r2=b.z*b.z*16.0;
-    f+=(r2*r2)/(dd*dd);
-  }
-  float inv=1.0/(1.0+f);
   float wsum=0.0;
   vec3 csum=vec3(0.0);
-  vec2 grad=vec2(0.0);
+  vec2 gsum=vec2(0.0);
   for(int i=0;i<${BLOB_COUNT};i++){
     vec4 b=u_b[i];
     vec2 d=(w-b.xy)*4.0;
@@ -127,12 +126,15 @@ void main(){
     float dd=dot(d,d)+0.01;
     float r2=b.z*b.z*16.0;
     float fi=(r2*r2)/(dd*dd);
+    f+=fi;
     float wi=min(fi,64.0);
     wi*=wi;
     wsum+=wi;
     csum+=wi*blobColor(i);
-    grad+=-4.0*(fi*inv)*(d/dd)*inv;
+    gsum+=fi*(d/dd);
   }
+  float inv=1.0/(1.0+f);
+  vec2 grad=-4.0*inv*inv*gsum;
   vec3 wax=csum/max(wsum,1e-6);
 
   // Soft boundary around the metaball threshold, plus a glow halo outside it.
@@ -373,7 +375,7 @@ export function LiquidBackground() {
      */
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const scale = (coarsePointer ? 0.45 : 0.55) * dpr;
+      const scale = (coarsePointer ? SCALE.coarse : SCALE.fine) * dpr;
       const cssW = canvas.clientWidth || window.innerWidth;
       const cssH = canvas.clientHeight || window.innerHeight;
       const w = Math.max(1, Math.floor(cssW * scale));
@@ -417,20 +419,12 @@ export function LiquidBackground() {
     let raf = 0;
     let last = 0;
     // Seconds of motion shown so far. It only runs while frames are drawn,
-    // so after a pause (a scroll, a hidden tab) the wax carries on from
-    // where it stopped instead of jumping ahead.
+    // so after a pause (a hidden tab) the wax carries on from where it
+    // stopped instead of jumping ahead.
     let clock = 11;
-    // While the page scrolls, every glass panel already redraws its
-    // backdrop on each frame; a new lamp frame on top would make each of
-    // them redraw again. So the lamp holds still until scrolling stops.
-    let holdUntil = 0;
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      if (now < holdUntil) {
-        last = 0;
-        return;
-      }
       // Below the hero the field is mostly covered by content: 20 fps is plenty.
       // The 4ms tolerance keeps a steady every-2nd/3rd-frame cadence on 60Hz
       // displays instead of flapping on the exact vsync multiple.
@@ -484,7 +478,6 @@ export function LiquidBackground() {
       if (canvas.style.opacity !== opacity) canvas.style.opacity = opacity;
     };
     const onScroll = () => {
-      holdUntil = performance.now() + SCROLL_SETTLE_MS;
       if (!fadeRaf) fadeRaf = requestAnimationFrame(applyFade);
     };
 
