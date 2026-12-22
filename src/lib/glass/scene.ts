@@ -1,4 +1,4 @@
-import { createPace } from "./pace";
+import { createPace, RECHECK_MS } from "./pace";
 import {
   BLUR_FRAG,
   COPY_FRAG,
@@ -93,6 +93,12 @@ const REST = 1200;
  * in between to itself.
  */
 const MIN_GAP_MS = 24;
+
+/**
+ * Except where glass is on the move, as under the mouse: it is drawn in
+ * between as well, or it would trail its own label.
+ */
+const GLASS_GAP_MS = 10.5;
 
 /** A page is still being scrolled this long after its last scroll event. */
 const SCROLL_MS = 140;
@@ -267,8 +273,15 @@ export interface SceneOptions {
 /** Part of a sheet, from one height to another, in px from its top. */
 type Rows = [from: number, to: number];
 
-/** What a frame paints: all, the view, or the view and by turns the rest. */
-type Part = "all" | "view" | "turns";
+/** What a frame paints: all, some rows, or the view and by turns the rest. */
+type Part = "all" | "turns" | Rows;
+
+/** The background that a sheet's buffers hold, and in which rows. */
+interface Kept {
+  picture: string;
+  rows: Rows;
+  frosted: boolean;
+}
 
 interface Sheet {
   canvas: HTMLCanvasElement;
@@ -288,6 +301,7 @@ interface Sheet {
   version: number;
   /** All of it is out of date, not just what the next frame would paint. */
   stale: boolean;
+  kept: Kept | null;
 }
 
 function createSheet(canvas: HTMLCanvasElement): Sheet {
@@ -308,6 +322,7 @@ function createSheet(canvas: HTMLCanvasElement): Sheet {
     top: 0,
     version: -1,
     stale: true,
+    kept: null,
   };
 }
 
@@ -445,6 +460,7 @@ function runScene(
   };
   /** Takes the visitor's marks off a picture that is to hold still. */
   const calm = () => {
+    if (drops.length || mouse.on) moment++;
     drops.length = 0;
     mouse.to = 0;
     mouse.on = 0;
@@ -495,6 +511,7 @@ function runScene(
     /** Holds the keyboard's focus. */
     focus: boolean;
   }
+  type Panes = Map<Element, Pane>;
 
   /**
    * What computed styles say about a pane. Asking for them is the dear part
@@ -533,7 +550,7 @@ function runScene(
 
   /** The panes on a sheet. */
   const readPanes = (sheet: Sheet, scroll: number, now: number) => {
-    const list: Pane[] = [];
+    const panes: Panes = new Map();
     const from = sheet.top - scroll;
     const active = document.activeElement;
     const focused = active?.matches(":focus-visible") ? active : null;
@@ -567,14 +584,38 @@ function runScene(
       }
       p.small = Math.min(p.w, p.h) < 90;
       p.radius = Math.min(look.radius, p.w / 2, p.h / 2);
-      list.push(p);
+      panes.set(el, p);
     }
-    return list;
+    return panes;
+  };
+
+  /** The rows of the page in which the glass is not as it was, if any. */
+  const changed = (was: Panes, is: Panes): Rows | null => {
+    let from = Infinity;
+    let to = -Infinity;
+    const add = (p: Pane) => {
+      const reach =
+        (Math.abs(p.sin) * p.w + Math.abs(p.cos) * p.h) / 2 +
+        (p.small ? 4 : SHADOW_REACH);
+      from = Math.min(from, p.y - reach);
+      to = Math.max(to, p.y + reach);
+    };
+    for (const [el, p] of is) {
+      const old = was.get(el);
+      const keys = Object.keys(p) as (keyof Pane)[];
+      if (old && keys.every((k) => old[k] === p[k])) continue;
+      add(p);
+      if (old) add(old);
+    }
+    for (const [el, old] of was) if (!is.has(el)) add(old);
+    return from < to ? [from, to] : null;
   };
 
   // --- Drawing --------------------------------------------------------
 
   let clock = START;
+  /** Counts the changes of the background and of the light on the glass. */
+  let moment = 0;
   /** 0 to 1: the background starts to flow again gently after a hold. */
   let flow = 1;
   let lastScroll = window.scrollY;
@@ -646,7 +687,8 @@ function runScene(
       sheet.stale = false;
       return [0, size.tall];
     }
-    const turn = part === "turns" ? beat++ % TURNS : -1;
+    if (part !== "turns") return part;
+    const turn = beat++ % TURNS;
     const edge = size.h * EDGE;
     const rush = speed * RUSH;
     const top = scroll - sheet.top;
@@ -660,7 +702,8 @@ function runScene(
 
   const drawSheet = (
     sheet: Sheet,
-    list: Pane[],
+    panes: Panes,
+    picture: string,
     dark: boolean,
     scroll: number,
     part: Part,
@@ -670,8 +713,20 @@ function runScene(
     const { gl, canvas, copy, shadow, pane } = sheet;
     gl.disable(gl.BLEND);
     gl.activeTexture(gl.TEXTURE0);
-    drawField(sheet, dark, rows);
-    if (list.length) drawFrost(sheet, rows);
+    // The background is the dear part. Where only glass moved, it is there.
+    let { kept } = sheet;
+    if (
+      kept?.picture !== picture ||
+      kept.rows[0] > rows[0] ||
+      kept.rows[1] < rows[1]
+    ) {
+      drawField(sheet, dark, rows);
+      sheet.kept = kept = { picture, rows, frosted: false };
+    }
+    if (panes.size && !kept.frosted) {
+      drawFrost(sheet, kept.rows);
+      kept.frosted = true;
+    }
 
     aim(gl, null, canvas.width, canvas.height, rows);
     gl.bindTexture(gl.TEXTURE_2D, sheet.sharp.tex);
@@ -679,7 +734,7 @@ function runScene(
     gl.uniform1i(copy.loc("u_tex"), 0);
     gl.uniform2f(copy.loc("u_out"), canvas.width, canvas.height);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    if (!list.length) return;
+    if (!panes.size) return;
 
     gl.enable(gl.BLEND);
     shadow.use();
@@ -687,7 +742,7 @@ function runScene(
     gl.uniform2f(shadow.loc("u_rot"), 1, 0);
     gl.uniform1f(shadow.loc("u_pad"), SHADOW_REACH);
     gl.uniform1f(shadow.loc("u_dark"), dark ? 1 : 0);
-    for (const p of list) {
+    for (const p of panes.values()) {
       if (p.small) continue;
       gl.uniform4f(shadow.loc("u_box"), p.x, p.y - sheet.top, p.w / 2, p.h / 2);
       gl.uniform1f(shadow.loc("u_alpha"), p.alpha);
@@ -710,7 +765,7 @@ function runScene(
       mouse.y + scroll - sheet.top,
       mouse.on,
     );
-    for (const p of list) {
+    for (const p of panes.values()) {
       gl.uniform4f(pane.loc("u_box"), p.x, p.y - sheet.top, p.w / 2, p.h / 2);
       gl.uniform2f(pane.loc("u_rot"), p.cos, p.sin);
       gl.uniform1f(pane.loc("u_radius"), p.radius);
@@ -806,48 +861,57 @@ function runScene(
   const settled = (scroll: number) =>
     !turning && !resized() && lasts(live, scroll);
 
-  /** What the last frame showed, to leave out one that would be the same. */
-  let shown = "";
-  /** The last frame of a still scene only painted the view. */
-  let rough = false;
+  /** What the last frame showed. */
+  let before: { picture: string; panes: Panes } | null = null;
   /**
-   * Draws what could have changed and says whether that was anything.
-   * `hold`: the background doesn't move for now, but isn't paused.
+   * Draws what could have changed and says whether that was anything. Unless
+   * the background moved (`flow`), only glass can have: in a `still` scene,
+   * while a scroll puts the background on `hold`, or `between` two frames.
    */
-  const draw = (still: boolean, hold: boolean) => {
+  const draw = (mode: "flow" | "still" | "hold" | "between") => {
     const now = performance.now();
     const scroll = window.scrollY;
     const dark = root.classList.contains("dark");
     const sheet = choose(scroll);
-    if (hold && !sheet.stale && now > restless) return false;
-    const list = readPanes(sheet, scroll, now);
+    if (mode === "hold" && !sheet.stale && now > restless) return false;
+    const panes = readPanes(sheet, scroll, now);
+    const picture = [
+      sheets.indexOf(sheet),
+      sheet.top,
+      size.version,
+      dark,
+      moment,
+    ].join();
     let part: Part = "turns";
-    if (still) {
-      const picture = JSON.stringify([
-        sheets.indexOf(sheet),
-        sheet.top,
-        size.version,
-        dark,
-        clock,
-        list,
-      ]);
-      const same = picture === shown;
-      if (same && !rough) return false;
-      // A pane that moves is in view; the rest can wait until it is done.
-      part = same ? "all" : "view";
-      rough = !same;
-      shown = picture;
-    } else shown = "";
-    drawSheet(sheet, list, dark, scroll, part);
+    if (mode !== "flow") {
+      const same = before?.picture === picture && !sheet.stale;
+      const rows = same ? changed(before!.panes, panes) : null;
+      if (same && !rows) return false;
+      part = "all";
+      if (rows) {
+        // In between, what is out of view can wait for its turn.
+        const all: Rows = [0, size.tall];
+        const [from, to] = mode === "between" ? (sheet.kept?.rows ?? all) : all;
+        part = [
+          Math.max(rows[0] - sheet.top, from),
+          Math.min(rows[1] - sheet.top, to),
+        ];
+        if (part[0] >= part[1]) return false;
+      }
+    }
+    before = { picture, panes };
+    drawSheet(sheet, panes, picture, dark, scroll, part);
     return true;
   };
 
   // --- Loop -----------------------------------------------------------
 
   let raf = 0;
-  /** When the browser last asked for a frame, and when one was last drawn. */
+  /** When the browser last asked for a frame. */
   let seen = 0;
+  /** When the background last moved, and when glass was last drawn. */
   let last = 0;
+  let polished = 0;
   let awakeUntil = 0;
   let scrolledAt = -Infinity;
   /** Whether anything was drawn since the last frame that was judged. */
@@ -859,6 +923,14 @@ function runScene(
   /** The longest wait for a frame since the last one that was judged. */
   let worst = 0;
   let judged = 0;
+  let recheck = 0;
+  const setTier = (next: number) => {
+    if (next === tier) return;
+    tier = next;
+    root.classList.toggle(STILL_CLASS, tier === TIERS.length);
+    // The spare takes it on, out of sight, and then takes over.
+    if (tier < TIERS.length) resize();
+  };
   /** Keeps an eye on how late the frames come, and draws less if need be. */
   const watch = (tick: number, now: number) => {
     if (software || now < loaded) return;
@@ -871,12 +943,13 @@ function runScene(
     // Holding still is judged too, by the frames in which nothing is drawn.
     if (!drew && (tier < TIERS.length || pace.settled())) return;
     drew = false;
-    const next = pace.feed(wait);
-    if (next === tier) return;
-    tier = next;
-    root.classList.toggle(STILL_CLASS, tier === TIERS.length);
-    // The spare takes it on, out of sight, and then takes over.
-    if (tier < TIERS.length) resize();
+    const known = pace.settled();
+    setTier(pace.feed(wait));
+    if (known || !pace.settled()) return;
+    recheck = window.setTimeout(() => {
+      setTier(pace.again());
+      wake();
+    }, RECHECK_MS);
   };
 
   const frame = (now: number) => {
@@ -890,7 +963,8 @@ function runScene(
     if (!paused()) watch(tick, now);
 
     const still = isStill();
-    const judging = tier === TIERS.length && !software && !pace.settled();
+    const judging =
+      tier === TIERS.length && !software && !paused() && !pace.settled();
     const rest = still && !turning && !judging && now > awakeUntil;
     raf = rest ? 0 : requestAnimationFrame(frame);
 
@@ -898,11 +972,18 @@ function runScene(
     // by itself: nothing is drawn but the next sheet, and glass that moves.
     const hold = !still && touch.matches && now - scrolledAt < SCROLL_MS;
     const gap = last ? now - last : MIN_GAP_MS;
-    if (gap < MIN_GAP_MS && settled(scrollY)) return;
-    last = now;
-    if (still) calm();
-    else if (hold) flow = 0;
-    else {
+    if (gap < MIN_GAP_MS && settled(scrollY)) {
+      if (still || hold || now > restless || now - polished < GLASS_GAP_MS)
+        return;
+      polished = now;
+      if (draw("between")) drew = true;
+      return;
+    }
+    last = polished = now;
+    if (still || hold) {
+      if (still) calm();
+      flow = 0;
+    } else {
       const dt = Math.min(gap, 60) / 1000;
       flow += (1 - flow) * (1 - Math.exp(-dt * 3));
       clock += dt * SPEED * flow;
@@ -912,14 +993,14 @@ function runScene(
       mouse.on += (mouse.to - mouse.on) * (1 - Math.exp(-dt * 6));
       for (const d of drops) d.age += dt;
       while (drops[0] && drops[0].age > RING_LIFE) drops.shift();
+      moment++;
     }
-    if (draw(still, hold)) drew = true;
+    if (draw(still ? "still" : hold ? "hold" : "flow")) drew = true;
   };
   /** Runs the loop; a paused scene drops out again once nothing moves. */
   const wake = () => {
     awakeUntil = performance.now() + REST;
     if (raf || document.hidden) return;
-    live.stale = spare.stale = true;
     last = seen = 0;
     drew = false;
     raf = requestAnimationFrame(frame);
@@ -938,18 +1019,23 @@ function runScene(
     wake();
   };
   const redraw = () => {
-    shown = "";
     epoch++;
     live.stale = spare.stale = true;
     // The reserve still has the old theme.
     if (!turning) show(spare, false);
     const still = isStill();
     if (still) calm();
-    draw(still, false);
+    draw(still ? "still" : "flow");
     wake();
   };
 
-  const onVisibility = () => (document.hidden ? sleep() : wake());
+  const onVisibility = () => {
+    if (document.hidden) return sleep();
+    // A phone may have taken the buffers' memory back.
+    live.stale = spare.stale = true;
+    live.kept = spare.kept = null;
+    wake();
+  };
   const onResize = () => {
     epoch++;
     wake();
@@ -961,7 +1047,7 @@ function runScene(
   const layout = new ResizeObserver(wake);
 
   root.classList.toggle(STILL_CLASS, software);
-  draw(isStill(), false);
+  draw(isStill() ? "still" : "flow");
   wake();
 
   classes.observe(root, { attributes: true, attributeFilter: ["class"] });
@@ -986,6 +1072,7 @@ function runScene(
 
   return () => {
     sleep();
+    clearTimeout(recheck);
     classes.disconnect();
     layout.disconnect();
     undo.abort();

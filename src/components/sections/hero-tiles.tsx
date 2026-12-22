@@ -85,7 +85,8 @@ export function HeroTiles() {
       // A finger has no hover to follow, even on a laptop with a trackpad.
       if (e.pointerType !== "mouse") return;
       if (!fine.matches || reduceMotion.matches) return;
-      if (document.documentElement.classList.contains("reduce-effects")) return;
+      const { className } = document.documentElement;
+      if (/\b(reduce-effects|still-scene)\b/.test(className)) return;
       if (window.scrollY > window.innerHeight) return;
       x = (e.clientX / window.innerWidth - 0.5) * 2;
       y = (e.clientY / window.innerHeight - 0.5) * 2;

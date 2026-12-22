@@ -8,6 +8,9 @@ const WINDOW_MS = 500;
 /** Smooth running after which a better picture is tried again, in ms. */
 const RETRY = 30_000;
 
+/** How long after a verdict to call `again`, in ms. */
+export const RECHECK_MS = 30_000;
+
 /**
  * Picks how finely to draw from how late the frames come. Tier 0 is the
  * finest, and at `last` nothing moves any more.
@@ -16,9 +19,11 @@ const RETRY = 30_000;
  * alone may be the page loading or another app. If holding still is no
  * faster, the drawing isn't what keeps the frames back (a phone saving power
  * runs at 30 whatever is drawn), so it returns to where it was and stays. If
- * it is, it stays still. After a long smooth stretch in between it tries a
- * tier up, so a short spell of load doesn't soften the picture for good: less
- * often each time, and back at the first slow window.
+ * it is, it stays still. Either verdict may owe to something else that kept
+ * the device busy, so it is looked at once more (`again`); the second stands.
+ * After a long smooth stretch in between it tries a tier up, so a short spell
+ * of load doesn't soften the picture for good: less often each time, and back
+ * at the first slow window.
  *
  * Feed it the time that frames took to arrive while the scene was drawing,
  * and at `last` while it wasn't; it answers with the tier to use from now on.
@@ -31,6 +36,7 @@ export function createPace(last: number) {
   let smooth = 0;
   let retry = RETRY;
   let settled = false;
+  let verdicts = 0;
   /** Where the current descent began, and the frame time it began with. */
   let from: { tier: number; ms: number } | null = null;
 
@@ -45,6 +51,7 @@ export function createPace(last: number) {
 
     if (tier === last) {
       settled = true;
+      verdicts++;
       if (from && mean > from.ms * 0.85) tier = from.tier;
       return tier;
     }
@@ -52,6 +59,7 @@ export function createPace(last: number) {
       from = null;
       slow = 0;
       smooth += span;
+      if (smooth > RETRY) verdicts = 0;
       if (tier > 0 && smooth > retry) {
         tier--;
         smooth = 0;
@@ -67,5 +75,15 @@ export function createPace(last: number) {
     tier = mean > SLOW * 2 ? last : tier + 1;
     return tier;
   };
-  return { feed, settled: () => settled };
+  /** Takes a first verdict back, to watch the drawing at work once more. */
+  const again = (): number => {
+    if (!settled || verdicts > 1) return tier;
+    settled = false;
+    sum = count = smooth = 0;
+    slow = 1;
+    from = null;
+    tier = Math.min(tier, last - 1);
+    return tier;
+  };
+  return { feed, again, settled: () => settled };
 }

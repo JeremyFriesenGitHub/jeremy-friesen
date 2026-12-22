@@ -35,19 +35,27 @@ async function openHome(
 /**
  * Makes the scene run as on a device with a GPU, which it moves on: where the
  * processor draws, as here, it stands still. Nothing is painted, so that it
- * finds the machine fast enough. Counts its frames in `window.draws`.
+ * finds the machine fast enough. Counts its frames too.
  */
 async function withGPU(page: Page) {
+  await countDraws(page);
   await page.addInitScript(() => {
-    const w = window as unknown as { draws: number };
-    w.draws = 0;
     const proto = WebGL2RenderingContext.prototype;
     const get = Reflect.get(proto, "getParameter") as (n: number) => unknown;
     proto.getParameter = function (name: number) {
       return name === 0x9246 ? "GPU" : get.call(this, name);
     };
     proto.drawArrays = () => undefined;
-    // One each frame: the size of the background it draws.
+  });
+}
+
+/** Counts in `window.draws` how often the scene draws its background. */
+async function countDraws(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { draws: number };
+    w.draws = 0;
+    const proto = WebGL2RenderingContext.prototype;
+    // Set once each time: the background's clock.
     const set = Reflect.get(proto, "uniform1f") as (
       ...args: [WebGLUniformLocation | null, number]
     ) => void;
@@ -67,7 +75,7 @@ async function withGPU(page: Page) {
   });
 }
 
-/** Frames the scene has drawn (see withGPU). */
+/** Frames the scene has drawn (see countDraws). */
 const draws = (page: Page) =>
   page.evaluate(() => (window as unknown as { draws: number }).draws);
 
@@ -592,33 +600,54 @@ test("a phone draws next to nothing while it scrolls, and moves on after", async
 test("without a GPU the scene is a still picture, and costs nothing at rest", async ({
   page,
 }) => {
+  await countDraws(page);
   await openHome(page, "dark");
   await expect(page.locator("html")).toHaveClass(/gl-glass/);
   await expect(page.locator("html")).toHaveClass(/still-scene/);
-  // Past the picture's fade-in and the last of the hero's.
-  await page.waitForTimeout(1500);
-  const drawn = await page.evaluate(async () => {
-    let count = 0;
+  await page.addStyleTag({
+    content: "html { scroll-behavior: auto !important }",
+  });
+  const card = page.locator("#experience .glass-card").first();
+  await card.scrollIntoViewIfNeeded();
+  // Past the picture's fade-in and the cards'.
+  await page.waitForTimeout(2000);
+  await page.evaluate(() => {
+    const w = window as unknown as { painted: number };
+    w.painted = 0;
     const proto = WebGL2RenderingContext.prototype;
     const draw = Reflect.get(proto, "drawArrays") as (
       ...args: number[]
     ) => void;
     proto.drawArrays = function (...args) {
-      count++;
+      w.painted++;
       draw.apply(this, args);
     };
-    await new Promise((r) => setTimeout(r, 1500));
-    return count;
   });
-  expect(drawn).toBe(0);
+  const painted = () =>
+    page.evaluate(() => (window as unknown as { painted: number }).painted);
+  await page.waitForTimeout(1500);
+  expect(await painted(), "drawn at rest").toBe(0);
+
+  // A card under the mouse moves its glass, over the background that is there.
+  const before = await draws(page);
+  await card.hover();
+  await page.waitForTimeout(600);
+  expect(await painted(), "glass drawn as the card moves").toBeGreaterThan(0);
+  expect((await draws(page)) - before, "backgrounds drawn for it").toBe(0);
 });
 
 test("the scene draws less while frames come late, and stops if that is what it takes", () => {
-  /** Feeds it frames that take `ms(tier)`, and says where it ends up. */
-  const settle = (ms: (tier: number) => number) => {
+  /**
+   * Feeds it frames that take `ms(tier, frame)`, and says where it ends up.
+   * A verdict is looked at again after a while.
+   */
+  const settle = (ms: (tier: number, frame: number) => number) => {
     const pace = createPace(2);
     let tier = 0;
-    for (let i = 0; i < 400; i++) tier = pace.feed(ms(tier));
+    for (let i = 0; i < 1200; i++) {
+      tier = pace.feed(ms(tier, i));
+      if (i % 400 === 399) tier = pace.again();
+    }
     return tier;
   };
   expect(
@@ -637,6 +666,10 @@ test("the scene draws less while frames come late, and stops if that is what it 
     settle(() => 33.3),
     "a phone saving power runs at 30 whatever is drawn",
   ).toBe(0);
+  expect(
+    settle((_, frame) => (frame > 40 && frame < 65 ? 60 : 16.7)),
+    "a fast one that was busy for a moment moves again",
+  ).toBeLessThan(2);
 });
 
 test("every card follows the mouse, the stats, judging and footer cards too", async ({
@@ -963,6 +996,8 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion });
+    // The tiles stay put where the scene stands still.
+    await withGPU(page);
     await openHome(page, "dark");
     const moves = reducedMotion === "no-preference";
 
