@@ -68,8 +68,10 @@ All copy and links live in `src/data/`:
   `src/lib/glass/scene.ts` runs it. Background and glass are one picture on a canvas
   that lies in the page and is longer than the view, so the browser scrolls it like an
   image and nothing trembles on a phone. A second canvas takes over, already drawn,
-  before the first runs out. The scene lowers its resolution when frames run late,
-  stops when the tab is hidden, and holds still for reduced motion or the pause button.
+  before the first runs out. It draws small and 30 times a second, and next to nothing
+  while a phone scrolls. It lowers its resolution when frames run late, and holds still
+  if that isn't enough, without a GPU, for reduced motion or the pause button. It stops
+  when the tab is hidden.
 - **Icons:** the sections draw their icons from one SVG sprite, served at
   `/icons.svg` by `src/app/icons.svg/route.ts` and placed with `<use>` by
   `components/ui/icon.tsx`. Add an icon to `src/lib/icons.ts` (it is still

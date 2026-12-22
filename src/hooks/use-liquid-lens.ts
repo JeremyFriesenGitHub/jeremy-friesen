@@ -49,7 +49,8 @@ export function useLiquidLens<T extends HTMLElement>(
 
     const update = () => {
       idle = 0;
-      if (root.classList.contains("reduce-effects")) return drop();
+      if (/\b(reduce-effects|still-scene)\b/.test(root.className))
+        return drop();
       // Layout size: transforms (hover lifts, drifts) don't change the map.
       const w = el.offsetWidth;
       const h = el.offsetHeight;

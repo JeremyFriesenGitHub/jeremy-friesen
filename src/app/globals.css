@@ -140,6 +140,10 @@
   --glass-lo: rgba(12, 12, 20, 0.06);
   --glass-shadow: rgba(24, 44, 110, 0.34);
   --glass-glow: rgba(255, 255, 255, 0.85);
+  /* The crisp line at the edge of a panel that the scene draws. */
+  --glass-line:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+    inset 1px 1px 0 0 rgba(255, 255, 255, 0.55);
   /* A sheen across the top of a panel and a glow just inside its edge. */
   --glass-sheen: rgba(255, 255, 255, 0.38);
   --glass-inner: rgba(255, 255, 255, 0.55);
@@ -198,6 +202,9 @@
   --glass-lo: rgba(0, 0, 0, 0.35);
   --glass-shadow: rgba(0, 0, 0, 0.6);
   --glass-glow: rgba(255, 255, 255, 0.16);
+  --glass-line:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
+    inset 1px 1px 0 0 rgba(255, 255, 255, 0.22);
   --glass-sheen: rgba(255, 255, 255, 0.07);
   --glass-inner: rgba(255, 255, 255, 0.18);
   --glass-bevel: rgba(255, 255, 255, 0.65);
@@ -344,7 +351,7 @@
   backdrop-filter: var(--lens, blur(var(--glass-blur))) saturate(200%);
 
   /* Paused effects drop the refraction too: it is the costliest part. */
-  html.reduce-effects & {
+  html:is(.reduce-effects, .still-scene) & {
     --lens: initial;
   }
 
@@ -576,7 +583,9 @@
 }
 
 @utility text-liquid-animate {
-  animation: shimmer 9s linear infinite;
+  /* In steps: each one paints the big name again, and twelve a second look
+     no different from sixty. */
+  animation: shimmer 9s steps(108) infinite;
 }
 
 /* Hides the native scrollbar gutter jump on horizontal chip rows. */
@@ -671,7 +680,10 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  /* A phone shows everything in place as well: cards that slide in under a
+     moving finger, with their glass drawn along, only make the scroll look
+     rough. */
+  @media (prefers-reduced-motion: reduce), (pointer: coarse) {
     .js .reveal[data-reveal="pending"] {
       opacity: 1;
       translate: none;
@@ -681,6 +693,8 @@
     .js .reveal[data-reveal="pending"] .glass-card::before {
       opacity: 1;
     }
+  }
+  @media (prefers-reduced-motion: reduce) {
     .word-in,
     .word-out {
       animation: none;
@@ -726,7 +740,9 @@ html.gl-glass .glass-card::before {
 html.gl-glass .glass-pane {
   background: none;
   border-color: transparent;
-  box-shadow: none;
+  /* The scene draws the bend and the light at the page's own resolution at
+     most; this line keeps the edge crisp on a finer screen. */
+  box-shadow: var(--glass-line);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   &::before,
@@ -742,9 +758,18 @@ html.gl-glass .glass-pane {
 /* Effects paused with the toggle (see components/ui/effects-toggle.tsx):
    the background holds a still frame (lib/glass/scene.ts) and these hold
    theirs too. Paused rather than removed: a tile's tilt lives in its
-   keyframes, so removing the animation would stand it upright. */
-.reduce-effects :is(.animate-float, .animate-nudge, .text-liquid-animate) {
+   keyframes, so removing the animation would stand it upright. So do they
+   where the scene stands still because it would hold up the page. */
+:is(.reduce-effects, .still-scene)
+  :is(.animate-float, .animate-nudge, .text-liquid-animate) {
   animation-play-state: paused;
+}
+/* A floating tile has its glass drawn again each frame, and the name is
+   painted again: on a phone both hold still. */
+@media (pointer: coarse) {
+  :is(.animate-float, .text-liquid-animate) {
+    animation-play-state: paused;
+  }
 }
 
 /* Out of view (see components/ui/pausing-section.tsx), the loops hold where

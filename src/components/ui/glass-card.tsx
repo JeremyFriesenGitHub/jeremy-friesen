@@ -65,7 +65,7 @@ export function GlassCard({
         "glass-card h-full rounded-3xl",
         interactive &&
           "glass-follow hover:-translate-y-1 hover:[--glass-drop:0_36px_76px_-30px_var(--glass-shadow)]",
-        interactive && press && "active:scale-[0.985]",
+        interactive && press && "pointer-fine:active:scale-[0.985]",
         outerClassName,
       )}
     >
