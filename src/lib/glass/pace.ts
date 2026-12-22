@@ -25,6 +25,9 @@ export const RECHECK_MS = 30_000;
  * of load doesn't soften the picture for good: less often each time, and back
  * at the first slow window.
  *
+ * A page being scrolled drops frames for reasons of its own, so what it says
+ * then can soften the picture but not stop it: that takes late frames at rest.
+ *
  * Feed it the time that frames took to arrive while the scene was drawing,
  * and at `last` while it wasn't; it answers with the tier to use from now on.
  */
@@ -37,12 +40,22 @@ export function createPace(last: number) {
   let retry = RETRY;
   let settled = false;
   let verdicts = 0;
+  let scrolled = false;
   /** Where the current descent began, and the frame time it began with. */
   let from: { tier: number; ms: number } | null = null;
 
-  const feed = (ms: number): number => {
+  const feed = (ms: number, scrolling = false): number => {
     // A gap this long is a sleep or a hidden tab, not a frame.
     if (settled || ms > 250) return tier;
+    if (scrolling !== scrolled) {
+      scrolled = scrolling;
+      sum = count = 0;
+      if (tier < last) {
+        slow = 0;
+        from = null;
+      }
+    }
+    if (scrolling && tier >= last - 1) return tier;
     sum += ms;
     if (++count < WINDOW && sum < WINDOW_MS) return tier;
     const mean = sum / count;
@@ -72,7 +85,7 @@ export function createPace(last: number) {
     if (++slow < 2) return tier;
     from ??= { tier, ms: mean };
     // Frames this late won't be saved by a slightly softer picture.
-    tier = mean > SLOW * 2 ? last : tier + 1;
+    tier = mean > SLOW * 2 && !scrolling ? last : tier + 1;
     return tier;
   };
   /** Takes a first verdict back, to watch the drawing at work once more. */

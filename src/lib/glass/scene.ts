@@ -944,7 +944,7 @@ function runScene(
     if (!drew && (tier < TIERS.length || pace.settled())) return;
     drew = false;
     const known = pace.settled();
-    setTier(pace.feed(wait));
+    setTier(pace.feed(wait, now - scrolledAt < SCROLL_MS));
     if (known || !pace.settled()) return;
     recheck = window.setTimeout(() => {
       setTier(pace.again());

@@ -670,6 +670,10 @@ test("the scene draws less while frames come late, and stops if that is what it 
     settle((_, frame) => (frame > 40 && frame < 65 ? 60 : 16.7)),
     "a fast one that was busy for a moment moves again",
   ).toBeLessThan(2);
+  const pace = createPace(2);
+  let tier = 0;
+  for (let i = 0; i < 400; i++) tier = pace.feed(50, true);
+  expect(tier, "a scroll that stutters only softens it").toBe(1);
 });
 
 test("every card follows the mouse, the stats, judging and footer cards too", async ({
