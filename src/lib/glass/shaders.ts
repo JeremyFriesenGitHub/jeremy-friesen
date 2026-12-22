@@ -110,24 +110,20 @@ uniform sampler2D u_frost;
 
 const vec3 LUM=vec3(0.2126,0.7152,0.0722);
 
-float box(vec2 p,vec2 b,float r){
-  vec2 q=abs(p)-b+r;
-  return min(max(q.x,q.y),0.0)+length(max(q,0.0))-r;
-}
 vec2 at(vec2 px){return vec2(px.x,u_size.y-px.y)/u_size;}
 vec2 turn(vec2 v){return vec2(v.x*u_rot.x-v.y*u_rot.y,v.x*u_rot.y+v.y*u_rot.x);}
 
 void main(){
+  // How far in from the edge, and which way is out: a rounded box.
   vec2 p=v_local,hs=u_box.zw;
-  float sd=box(p,hs,u_radius);
+  vec2 e=abs(p)-hs+u_radius,c=max(e,0.0);
+  float corner=length(c);
+  float sd=min(max(e.x,e.y),0.0)+corner-u_radius;
   float cover=clamp(0.5-sd/u_px,0.0,1.0);
   if(cover<=0.0){o_col=vec4(0.0);return;}
 
-  // Outward direction, from the distance field.
-  vec2 g=vec2(
-    box(p+vec2(0.75,0.0),hs,u_radius)-box(p-vec2(0.75,0.0),hs,u_radius),
-    box(p+vec2(0.0,0.75),hs,u_radius)-box(p-vec2(0.0,0.75),hs,u_radius));
-  g/=max(length(g),1e-4);
+  vec2 g=corner>0.0?c/corner:(e.x>e.y?vec2(1.0,0.0):vec2(0.0,1.0));
+  vec2 out2=turn(g*vec2(p.x<0.0?-1.0:1.0,p.y<0.0?-1.0:1.0));
   float d=max(-sd,0.0);
 
   // The edge: a squircle dome over the outer \`bezel\` pixels.
@@ -135,26 +131,32 @@ void main(){
   float bezel=min(26.0,small*0.62);
   float thick=min(60.0,small*1.25);
   float t=clamp(d/bezel,0.0,1.0);
-  float k=1.0-t,k3=k*k*k;
-  float dome=pow(max(1.0-k3*k,1e-4),0.25);
-  float slope=min(k3/(dome*dome*dome),9.0)*(thick/bezel)*0.62;
-  vec2 out2=turn(g);
-  vec3 n=normalize(vec3(out2*slope,1.0));
-  vec3 down=vec3(0.0,0.0,-1.0);
-  float depth=thick*(0.55+0.45*dome);
-  vec3 r1=refract(down,n,1.0/1.45),r2=refract(down,n,1.0/1.50),r3=refract(down,n,1.0/1.56);
-  vec2 o1=r1.xy/max(-r1.z,0.2)*depth;
-  vec2 o2=r2.xy/max(-r2.z,0.2)*depth;
-  vec2 o3=r3.xy/max(-r3.z,0.2)*depth;
 
   // The whole pane magnifies a touch, and bulges under the pointer.
   vec2 view=-turn(p)*0.045;
   vec2 m=u_mouse.xy-v_px;
   view+=m*0.34*exp(-dot(m,m)/16200.0)*u_mouse.z;
-
   vec2 q=v_px+view;
-  vec3 sharp=vec3(texture(u_sharp,at(q+o1)).r,texture(u_sharp,at(q+o2)).g,texture(u_sharp,at(q+o3)).b);
-  vec3 frost=texture(u_frost,at(q+o2)).rgb;
+
+  vec3 sharp,frost;
+  if(t<1.0){
+    float k=1.0-t,k3=k*k*k;
+    float dome=pow(max(1.0-k3*k,1e-4),0.25);
+    float slope=min(k3/(dome*dome*dome),9.0)*(thick/bezel)*0.62;
+    vec3 n=normalize(vec3(out2*slope,1.0));
+    vec3 down=vec3(0.0,0.0,-1.0);
+    float depth=thick*(0.55+0.45*dome);
+    vec3 r1=refract(down,n,1.0/1.45),r2=refract(down,n,1.0/1.50),r3=refract(down,n,1.0/1.56);
+    vec2 o1=r1.xy/max(-r1.z,0.2)*depth;
+    vec2 o2=r2.xy/max(-r2.z,0.2)*depth;
+    vec2 o3=r3.xy/max(-r3.z,0.2)*depth;
+    sharp=vec3(textureLod(u_sharp,at(q+o1),0.0).r,textureLod(u_sharp,at(q+o2),0.0).g,textureLod(u_sharp,at(q+o3),0.0).b);
+    frost=textureLod(u_frost,at(q+o2),0.0).rgb;
+  }else{
+    // The face is flat: nothing bends there.
+    sharp=textureLod(u_sharp,at(q),0.0).rgb;
+    frost=textureLod(u_frost,at(q),0.0).rgb;
+  }
   vec3 col=mix(sharp,frost,mix(0.12,u_frosty,smoothstep(0.15,1.0,t)));
 
   // Copy sits on the face only (every panel's padding is wider than this),

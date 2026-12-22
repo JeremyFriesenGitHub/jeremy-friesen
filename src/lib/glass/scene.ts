@@ -76,6 +76,13 @@ const TIERS = [
   { field: 0.3, pane: 1, bend: 0.25 },
 ] as const;
 
+/**
+ * Where the processor draws, for want of a GPU, the page needs it too: a
+ * softer picture, and fewer frames of it.
+ */
+const SOFTWARE = { field: 0.3, pane: 0.6, bend: 0.25 } as const;
+const SOFTWARE_GAP_MS = 45;
+
 /** Largest drawing buffers, in pixels: a 4K screen gets a softer picture. */
 const MAX_FIELD_PIXELS = 2_600_000;
 const MAX_PANE_PIXELS = 7_000_000;
@@ -299,8 +306,8 @@ function runScene({
 
   // --- Size -----------------------------------------------------------
 
-  const coarsest = TIERS.length - 1;
-  let tier = isSoftware(back) ? coarsest : 0;
+  const software = isSoftware(back);
+  let tier = 0;
   const view = { w: 0, h: 0, dpr: 0, margin: 0, tall: 1 };
   /** What each canvas shows, to leave out draws that would change nothing. */
   let shown = "";
@@ -314,7 +321,7 @@ function runScene({
    * resizing clears them.
    */
   const resize = () => {
-    const quality = TIERS[tier]!;
+    const quality = software ? SOFTWARE : TIERS[tier]!;
     const dpr = window.devicePixelRatio || 1;
     view.w = backdrop.clientWidth || 1;
     view.h = backdrop.clientHeight || 1;
@@ -622,7 +629,7 @@ function runScene({
   let drew = false;
   // The first moments belong to the page loading.
   const loaded = performance.now() + 2000;
-  const pace = createPace(tier, coarsest);
+  const pace = createPace(TIERS.length - 1);
 
   const frame = (now: number) => {
     const still = isStill();
@@ -630,7 +637,10 @@ function runScene({
     const gap = last ? now - last : FRAME_MS;
     // A steady share of the frames on faster displays; every one of them
     // while the page scrolls, since the glass is passing over the scene.
-    if (last && gap < MIN_GAP_MS && window.scrollY === lastScroll) return;
+    const early = software
+      ? gap < SOFTWARE_GAP_MS
+      : gap < MIN_GAP_MS && window.scrollY === lastScroll;
+    if (last && early) return;
     last = now;
     const dt = Math.min(gap, 60) / 1000;
     if (still) {
@@ -648,7 +658,7 @@ function runScene({
       for (const d of drops) d.age += dt;
       while (drops[0] && drops[0].age > RING_LIFE) drops.shift();
     }
-    if (drew && now > loaded) {
+    if (drew && !software && now > loaded) {
       const next = pace(gap);
       if (next !== tier) {
         tier = next;

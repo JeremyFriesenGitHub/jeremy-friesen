@@ -22,8 +22,8 @@ const RETRY = 30_000;
  * Give the returned function the time each drawn frame took to arrive; it
  * answers with the tier to use from now on.
  */
-export function createPace(first: number, last: number) {
-  let tier = first;
+export function createPace(last: number) {
+  let tier = 0;
   let sum = 0;
   let count = 0;
   let slow = 0;

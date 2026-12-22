@@ -566,7 +566,7 @@ test("glass fades in frosted: the reveal slides it, the glass fades itself", asy
   // Slowed down, so the middle of the fade can be read.
   await page.addStyleTag({
     content:
-      "html { scroll-behavior: auto !important } .reveal, .reveal *, .reveal *::before { transition-duration: 6s !important }",
+      "html { scroll-behavior: auto !important } .reveal, .reveal *, .reveal *::before { transition-duration: 12s !important }",
   });
   const opacity = (el: Locator) =>
     el.evaluate((e) => Number(getComputedStyle(e).opacity));
