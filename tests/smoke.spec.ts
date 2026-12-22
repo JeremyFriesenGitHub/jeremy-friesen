@@ -7,19 +7,19 @@ type Theme = "light" | "dark";
 async function openHome(
   page: Page,
   theme: Theme,
-  { lampPaused = false }: { lampPaused?: boolean } = {},
+  { paused = false }: { paused?: boolean } = {},
 ) {
   await page.addInitScript(
-    ({ theme, lampPaused }: { theme: Theme; lampPaused: boolean }) => {
+    ({ theme, paused }: { theme: Theme; paused: boolean }) => {
       try {
         localStorage.setItem("theme", theme);
         // What the navbar's effects toggle stores (hooks/use-effects.ts).
-        if (lampPaused) localStorage.setItem("effects", "reduced");
+        if (paused) localStorage.setItem("effects", "reduced");
       } catch {
         /* storage blocked: the OS theme applies */
       }
     },
-    { theme, lampPaused },
+    { theme, paused },
   );
   await page.goto("/", { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
@@ -55,7 +55,7 @@ async function pixelSpread(
   }, png);
 }
 
-test("the home page renders the hero and draws the lava lamp", async ({
+test("the home page renders the hero and draws the background", async ({
   page,
 }) => {
   await openHome(page, "dark");
@@ -65,11 +65,11 @@ test("the home page renders the hero and draws the lava lamp", async ({
   );
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 
-  const canvas = page.locator("canvas");
-  await expect(canvas).toHaveCount(1);
-  // Text and tiles hidden: what is left is the lamp, which must not be flat.
+  // The background, and the glass that lies in the page over it.
+  await expect(page.locator("canvas[data-ready]")).toHaveCount(2);
+  // The rest hidden: what is left is the background, which must not be flat.
   await page.addStyleTag({
-    content: "main, header, .noise { visibility: hidden !important }",
+    content: "main, header, .backdrop-still { visibility: hidden !important }",
   });
   const spread = await pixelSpread(page, {
     x: 0,
@@ -252,7 +252,7 @@ for (const theme of ["dark", "light"] as const) {
   test(`the JF logo's letters hold 4.5:1 in the bar and the footer (${theme})`, async ({
     page,
   }) => {
-    await openHome(page, theme, { lampPaused: true });
+    await openHome(page, theme, { paused: true });
     for (const where of ['nav[aria-label="Primary"]', "footer"]) {
       const result = await worstContrast(
         page,
@@ -266,7 +266,7 @@ for (const theme of ["dark", "light"] as const) {
   });
 }
 
-test("the effects toggle pauses the lamp and the choice persists", async ({
+test("the effects toggle pauses the background and the choice persists", async ({
   page,
 }) => {
   await openHome(page, "dark");
@@ -291,14 +291,21 @@ test("the effects toggle pauses the lamp and the choice persists", async ({
 
   await page.reload({ waitUntil: "networkidle" });
   await expect(html).toHaveClass(/reduce-effects/);
-  // The lamp holds a still frame rather than disappearing.
-  await expect(page.locator("canvas")).toHaveCount(1);
+  // The background holds a still frame rather than disappearing.
+  await expect(page.locator("canvas[data-ready]")).toHaveCount(2);
+  // Past the picture's fade-in.
+  await page.waitForTimeout(900);
+  const region = { x: 0, y: 100, width: 300, height: 600 };
+  const a = await page.screenshot({ clip: region });
+  await page.waitForTimeout(700);
+  const b = await page.screenshot({ clip: region });
+  expect(a.equals(b), "the paused background is still").toBe(true);
 });
 
-test("the glass bends the page at its rim, and drops the lens when effects pause", async ({
+test("the navbar bends the page at its rim, follows the theme, and drops the lens when effects pause", async ({
   page,
 }) => {
-  await openHome(page, "dark");
+  await openHome(page, "light");
   const nav = page.getByRole("navigation", { name: "Primary" });
   const filter = () => nav.evaluate((e) => getComputedStyle(e).backdropFilter);
   await expect.poll(filter).toMatch(/^url\("#lens-/);
@@ -311,69 +318,163 @@ test("the glass bends the page at its rim, and drops the lens when effects pause
   expect(id).toContain(`${w}x${h}`);
   await expect(page.locator(`filter#${id} feDisplacementMap`)).toHaveCount(1);
 
+  await nav.getByRole("button", { name: "Switch to dark theme" }).click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect.poll(filter).toMatch(/^url\("#lens-/);
+
   await page.getByRole("button", { name: "Pause background effects" }).click();
   await expect.poll(filter).toMatch(/^blur\(/);
 });
 
-test("a glass button's lens takes the new theme's blur and keeps an empty backdrop clear", async ({
+/** Brightness of a line of pixels: a clip one pixel wide or high. */
+async function pixelLine(
+  page: Page,
+  clip: { x: number; y: number; width: number; height: number },
+) {
+  const png = (await page.screenshot({ clip, type: "png" })).toString("base64");
+  return page.evaluate(async (png) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    return Array.from({ length: c.width * c.height }, (_, i) =>
+      Math.round((d[i * 4]! + d[i * 4 + 1]! + d[i * 4 + 2]!) / 3),
+    );
+  }, png);
+}
+
+test("cards are panes drawn in WebGL, which stay under their card as the page scrolls", async ({
   page,
 }) => {
-  await openHome(page, "light");
-  const button = page
-    .locator("#projects")
-    .getByRole("link", { name: "All repositories" });
-  await button.scrollIntoViewIfNeeded();
-  const filter = () =>
-    button.evaluate((e) => getComputedStyle(e).backdropFilter);
-  // Light glass is frosted at 26px (--glass-blur), dark at 28px.
-  await expect.poll(filter).toMatch(/^url\("#lens-[^"]*f26"\)/);
-  const id = /#(lens-[^"]+)/.exec(await filter())![1]!;
-  // While a parent fades in, the glass sees a transparent backdrop: the
-  // frost must stay as transparent as that, not go opaque (black).
-  await expect(
-    page.locator(`filter#${id} feComposite[in2="SourceAlpha"]`),
-  ).toHaveCount(1);
-
-  await page
-    .getByRole("navigation", { name: "Primary" })
-    .getByRole("button", { name: "Switch to dark theme" })
-    .click();
-  await expect(page.locator("html")).toHaveClass(/dark/);
-  await expect.poll(filter).toMatch(/^url\("#lens-[^"]*f28"\)/);
-});
-
-test("cards keep the plain frost, without a lens to redraw", async ({
-  page,
-}) => {
-  await openHome(page, "dark");
-  const nav = page.getByRole("navigation", { name: "Primary" });
-  // Once the navbar has its lens, any card's would have been built too.
-  await expect
-    .poll(() => nav.evaluate((e) => getComputedStyle(e).backdropFilter))
-    .toMatch(/^url\("#lens-/);
+  await openHome(page, "dark", { paused: true });
+  await expect(page.locator("html")).toHaveClass(/gl-glass/);
+  // No card asks the browser for a backdrop to redraw.
   const filters = await page
-    .locator("main .glass.rounded-3xl")
+    .locator("main .glass-card > .glass")
     .evaluateAll((els) => els.map((e) => getComputedStyle(e).backdropFilter));
   expect(filters.length).toBeGreaterThan(10);
-  for (const f of filters) expect(f).toMatch(/^blur\(/);
+  expect(new Set(filters)).toEqual(new Set(["none"]));
+
+  await page.addStyleTag({
+    content:
+      "html { scroll-behavior: auto !important } *, *::before, *::after { transition: none !important } main { opacity: 0 }",
+  });
+  // The canvas moves with the page by itself, before any script has run.
+  const [scrolled, moved] = await page.evaluate(() => {
+    const panes = document.querySelector("canvas:not(.fixed)")!;
+    const at = [window.scrollY, panes.getBoundingClientRect().top] as const;
+    window.scrollBy(0, 120);
+    return [
+      window.scrollY - at[0],
+      at[1] - panes.getBoundingClientRect().top,
+    ] as const;
+  });
+  expect(scrolled).toBe(120);
+  expect(moved, "the glass canvas scrolls with the page").toBeCloseTo(120, 0);
+
+  // With the page's own paint hidden, the light on a card's rim is the
+  // glass's. It comes from the top left and turns a little with the scroll,
+  // so one of those two edges is always lit.
+  for (const id of ["experience", "hackathons", "certifications"]) {
+    await page.evaluate(
+      (id) => document.getElementById(id)!.scrollIntoView(),
+      id,
+    );
+    const card = page.locator(`#${id} .glass-card > .glass`).first();
+    await page.waitForTimeout(900);
+    const box = (await card.boundingBox())!;
+    const x = Math.round(box.x);
+    const y = Math.round(box.y);
+    const lines = [
+      { x: x - 12, y: y + 50, width: 24, height: 1 },
+      { x: x + 90, y: y - 12, width: 1, height: 24 },
+    ];
+    const jumps: number[] = [];
+    for (const clip of lines) {
+      const line = await pixelLine(page, clip);
+      // The rim against the background just outside it and the face inside.
+      const beside = Math.max(line[8]!, line[18]!);
+      jumps.push(Math.max(...line.slice(11, 15)) - beside);
+    }
+    expect(
+      Math.max(...jumps),
+      `${id}: a lit rim at the card's edge (left, top: ${jumps.join(", ")})`,
+    ).toBeGreaterThan(30);
+  }
 });
 
-test("the lamp keeps moving while the page scrolls", async ({ page }) => {
-  // Counts the lamp's frames: a draw is one frame of the wax.
+for (const theme of ["dark", "light"] as const) {
+  test(`without WebGL 2 the glass is CSS over a still background, and readable (${theme})`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      type Get = (
+        this: HTMLCanvasElement,
+        type: string,
+        ...rest: unknown[]
+      ) => RenderingContext | null;
+      const proto = HTMLCanvasElement.prototype as unknown as {
+        getContext: Get;
+      };
+      const get = Object.getOwnPropertyDescriptor(proto, "getContext")!
+        .value as Get;
+      proto.getContext = function (this: HTMLCanvasElement, type, ...rest) {
+        return type === "webgl2" ? null : get.call(this, type, ...rest);
+      };
+    });
+    await openHome(page, theme);
+    await expect(page.locator("html")).not.toHaveClass(/gl-glass/);
+    const card = page.locator("#experience .glass-card > .glass").first();
+    expect(
+      await card.evaluate((e) => getComputedStyle(e).backdropFilter),
+    ).toMatch(/^blur\(/);
+    const still = await page
+      .locator(".backdrop-still")
+      .evaluate((e) => getComputedStyle(e).backgroundImage);
+    const picture = /url\("(.+?)"\)/.exec(still)?.[1] ?? "";
+    const response = await page.request.get(picture);
+    expect(response.headers()["content-type"]).toBe("image/webp");
+    await page.addStyleTag({
+      content:
+        "html { scroll-behavior: auto !important } * { animation: none !important; transition: none !important }",
+    });
+    for (const selector of [
+      "#top > div.relative > p",
+      "#experience p.text-muted-foreground",
+      "#experience h3 + p",
+      "#hackathons p.text-muted-foreground",
+      "#certifications p.text-muted-foreground",
+    ]) {
+      const result = await worstContrast(page, selector);
+      expect(result, `probe ${selector} found text`).not.toBeNull();
+      expect(result!.p5, `${selector} (${theme})`).toBeGreaterThanOrEqual(
+        requiredRatio(result!.size, result!.weight),
+      );
+    }
+  });
+}
+
+test("the background keeps moving while the page scrolls", async ({ page }) => {
+  // Counts the background's frames: one draw each on its canvas.
   await page.addInitScript(() => {
-    const w = window as unknown as { lampDraws: number };
-    w.lampDraws = 0;
-    const proto = WebGLRenderingContext.prototype;
+    const w = window as unknown as { frames: number };
+    w.frames = 0;
+    const proto = WebGL2RenderingContext.prototype;
     type Draw = (
-      this: WebGLRenderingContext,
+      this: WebGL2RenderingContext,
       mode: number,
       first: number,
       count: number,
     ) => void;
     const draw = Object.getOwnPropertyDescriptor(proto, "drawArrays")!
       .value as Draw;
-    proto.drawArrays = function (this: WebGLRenderingContext, ...args) {
-      w.lampDraws++;
+    proto.drawArrays = function (this: WebGL2RenderingContext, ...args) {
+      if ((this.canvas as HTMLCanvasElement).matches(".fixed")) w.frames++;
       draw.apply(this, args);
     };
   });
@@ -381,21 +482,21 @@ test("the lamp keeps moving while the page scrolls", async ({ page }) => {
   await page.addStyleTag({
     content: "html { scroll-behavior: auto !important }",
   });
-  const draws = () =>
-    page.evaluate(() => (window as unknown as { lampDraws: number }).lampDraws);
+  const frames = () =>
+    page.evaluate(() => (window as unknown as { frames: number }).frames);
   await page.mouse.move(640, 400);
-  const before = await draws();
+  const before = await frames();
   // Two seconds of steady wheel scrolling, down past the hero and on.
   for (let i = 0; i < 40; i++) {
     await page.mouse.wheel(0, 90);
     await page.waitForTimeout(50);
   }
-  const during = (await draws()) - before;
-  // Below the hero the lamp runs at up to 20 fps, so two seconds and more
-  // of scrolling make dozens of frames even on a slow software GPU. A lamp
-  // that held still while scrolling drew only in the odd gap between
-  // wheel turns: four here.
-  expect(during, "lamp frames drawn while scrolling").toBeGreaterThan(15);
+  // Dozens of frames even drawn in software; a background held still while
+  // scrolling would draw only in the odd gap between wheel turns.
+  expect(
+    (await frames()) - before,
+    "frames drawn while scrolling",
+  ).toBeGreaterThan(15);
 });
 
 test("every card follows the mouse, the stats, judging and footer cards too", async ({
@@ -449,10 +550,9 @@ test("a card casts its drop shadow beside its glass, not from it", async ({
   await openHome(page, "light");
   const card = page.locator("#experience .glass-card").first();
   const glass = card.locator(":scope > .glass");
-  // The glass keeps its inset lights; its own outer shadow is empty.
+  // The scene draws the glass's lights; its own outer shadow is empty.
   const own = await glass.evaluate((e) => getComputedStyle(e).boxShadow);
-  expect(own).toContain("inset");
-  expect(own).toMatch(/rgba\(0, 0, 0, 0\) 0px 0px 0px 0px$/);
+  expect(own).toBe("rgba(0, 0, 0, 0) 0px 0px 0px 0px");
   const cast = await card.evaluate(
     (e) => getComputedStyle(e, "::before").boxShadow,
   );
@@ -534,7 +634,7 @@ test("the hero's looping animations hold still while it is out of view", async (
 test("no lens is built while effects are paused, and one is once they resume", async ({
   page,
 }) => {
-  await openHome(page, "dark", { lampPaused: true });
+  await openHome(page, "dark", { paused: true });
   const lenses = page.locator('svg filter[id^="lens-"]');
   await page.waitForTimeout(800);
   await expect(lenses).toHaveCount(0);
@@ -846,7 +946,7 @@ test("every profile is linked from the bar, the phone menu and the footer", asyn
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`body text stays readable over the lamp (${theme})`, async ({
+  test(`body text stays readable over the background (${theme})`, async ({
     page,
   }) => {
     await openHome(page, theme);
@@ -915,11 +1015,10 @@ for (const theme of ["light", "dark"] as const) {
   test(`nav links stay readable over the project screenshots (${theme})`, async ({
     page,
   }) => {
-    // The lamp holds a still frame, as with the site's own toggle. This is
-    // about the bar over the screenshots, and drawing the moving lamp in
-    // software took the test past its minute on a busy CI runner. The links
-    // over the moving lamp are a probe in the test above.
-    await openHome(page, theme, { lampPaused: true });
+    // The background holds a still frame, as with the site's own toggle:
+    // drawing it in software took this past its minute on a busy CI runner.
+    // The links over the moving one are a probe in the test above.
+    await openHome(page, theme, { paused: true });
     await expect(page.locator("html")).toHaveClass(/reduce-effects/);
     await page.addStyleTag({
       content:

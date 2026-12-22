@@ -5,7 +5,6 @@ import type { IconType } from "react-icons";
 import { FaAws, FaDocker, FaPython } from "react-icons/fa6";
 import { SiPytorch, SiTypescript } from "react-icons/si";
 import { VscAzure } from "react-icons/vsc";
-import { useLiquidLens } from "~/hooks/use-liquid-lens";
 import { cn } from "~/lib/utils";
 
 /** `depth`: how many pixels a tile drifts as the pointer crosses the hero. */
@@ -13,7 +12,7 @@ const tiles = [
   {
     Icon: FaPython,
     label: "Python",
-    className: "top-[18%] left-[6%] lg:left-[10%]",
+    className: "top-[15%] left-[9%] xl:top-[18%] xl:left-[10%]",
     tilt: "-7deg",
     delay: "0s",
     depth: 22,
@@ -21,7 +20,7 @@ const tiles = [
   {
     Icon: SiTypescript,
     label: "TypeScript",
-    className: "top-[62%] left-[9%] lg:left-[16%]",
+    className: "top-[76%] left-[12%] xl:top-[62%] xl:left-[16%]",
     tilt: "5deg",
     delay: "-3s",
     depth: 34,
@@ -29,7 +28,7 @@ const tiles = [
   {
     Icon: SiPytorch,
     label: "PyTorch",
-    className: "top-[26%] right-[7%] lg:right-[12%]",
+    className: "top-[21%] right-[11%] xl:top-[26%] xl:right-[12%]",
     tilt: "8deg",
     delay: "-5s",
     depth: 28,
@@ -37,7 +36,7 @@ const tiles = [
   {
     Icon: VscAzure,
     label: "Azure",
-    className: "top-[68%] right-[10%] lg:right-[18%]",
+    className: "top-[80%] right-[9%] xl:top-[68%] xl:right-[18%]",
     tilt: "-5deg",
     delay: "-7s",
     depth: 40,
@@ -45,7 +44,7 @@ const tiles = [
   {
     Icon: FaDocker,
     label: "Docker",
-    className: "top-[88%] left-[22%]",
+    className: "top-[88%] left-[22%] max-xl:hidden",
     tilt: "4deg",
     delay: "-2s",
     depth: 18,
@@ -53,7 +52,7 @@ const tiles = [
   {
     Icon: FaAws,
     label: "AWS",
-    className: "top-[10%] right-[30%]",
+    className: "top-[10%] right-[30%] max-xl:hidden",
     tilt: "-4deg",
     delay: "-6s",
     depth: 14,
@@ -61,10 +60,10 @@ const tiles = [
 ] as const;
 
 /**
- * The hero's floating glass tiles: decorative, hidden from assistive tech,
- * and only shown from xl, where they clear the headline and the button.
- * They drift away from the mouse by their depth, so the hero reads as
- * layers, and their rims refract the lamp where the browser can draw it.
+ * The hero's floating glass tiles: decorative and hidden from assistive
+ * tech. Six from xl, where they fit beside the headline; four below that,
+ * above and under it. They drift away from the mouse by their depth, so the
+ * hero reads as layers.
  */
 export function HeroTiles() {
   const ref = useRef<HTMLDivElement>(null);
@@ -103,7 +102,7 @@ export function HeroTiles() {
     <div
       ref={ref}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 hidden xl:block"
+      className="pointer-events-none absolute inset-0"
     >
       {tiles.map((tile) => (
         <Tile key={tile.label} {...tile} />
@@ -125,12 +124,10 @@ function Tile({
   delay: string;
   depth: number;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLiquidLens(ref, { bezel: 12 });
-
   return (
     <div
-      ref={ref}
+      // Tells the glass scene to read the tilt (see lib/glass/scene.ts).
+      data-turned=""
       style={
         {
           "--tilt": tilt,
@@ -139,7 +136,7 @@ function Tile({
         } as CSSProperties
       }
       className={cn(
-        "glass absolute flex size-16 [translate:calc(var(--px,0)*var(--depth)*-1px)_calc(var(--py,0)*var(--depth)*-1px)] animate-float items-center justify-center rounded-2xl text-3xl text-(--ghost-ink) transition-[translate] duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform glass-tile lg:size-[4.5rem] lg:text-[2.1rem]",
+        "glass-pane glass absolute flex size-14 [translate:calc(var(--px,0)*var(--depth)*-1px)_calc(var(--py,0)*var(--depth)*-1px)] animate-float items-center justify-center rounded-2xl text-2xl text-(--ghost-ink) transition-[translate] duration-1000 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform glass-tile xl:size-[4.5rem] xl:text-[2.1rem]",
         className,
       )}
     >

@@ -44,11 +44,6 @@ export function GlassCard({
   const { ref, onPointerMove, onPointerLeave } = usePointerGlow<HTMLDivElement>(
     { shift: interactive ? SHIFT : 0 },
   );
-  // No refraction lens on cards (see lib/liquid-lens.ts): with only the
-  // smooth lamp behind a card, it changes no more than a faint band along
-  // the rim, yet every lens on screen is redrawn with each lamp frame and
-  // each scroll frame. The rim lighting and glint stay.
-
   const accentVars = accent
     ? ({
         "--accent-dark": accent.dark,
@@ -76,7 +71,10 @@ export function GlassCard({
     >
       <div
         style={{ ...accentVars, ...style }}
-        className={cn("accent-scope glass h-full rounded-3xl", className)}
+        className={cn(
+          "accent-scope glass-pane glass h-full rounded-3xl",
+          className,
+        )}
       >
         {children}
       </div>

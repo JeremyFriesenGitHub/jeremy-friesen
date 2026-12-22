@@ -1,18 +1,16 @@
 /**
- * Real refraction for the liquid glass, in Chromium only. An SVG displacement
+ * Refraction for the navbar, in Chromium only. The page's own content passes
+ * under the bar, which only the browser can see, so the WebGL glass
+ * (lib/glass/scene.ts) can't draw it as it does the cards. An SVG displacement
  * map given to `backdrop-filter: url(#…)` bends whatever is behind an
  * element's rim toward its centre, the way the edge of a thick lens does.
  * Safari and Firefox don't apply SVG filters to the backdrop, so they keep
  * the plain blur, and so do phones (battery) and anyone who asked for less
  * transparency. The CSS side is the `--lens` variable in globals.css.
  *
- * It is the costliest thing the glass does: every lens on screen is drawn
- * again whenever what lies behind it changes, which is each lamp frame and
- * each scroll frame, and the filter does the frosting too. So it goes on
- * small pieces whose whole face it shapes (the hero's tiles, the glass
- * buttons) and on the navbar, which content scrolls under. Cards don't get
- * one: their faces are large, the frost in their middle is the same either
- * way, and only a faint band along the rim differs over the smooth lamp.
+ * A lens is drawn again whenever what lies behind it changes, which is each
+ * frame of the background and of a scroll, and the filter does the frosting
+ * too. Keep it to one small element.
  *
  * One <filter> per element size and blur: the map has to match the
  * element's box, so elements of the same size and radius share one, counted
@@ -283,8 +281,8 @@ export function releaseLens(key: string) {
 /**
  * Calls `onChange` when something a filter is built from may have changed
  * without any element resizing: the theme (each has its own --glass-blur),
- * the small-screen blur, or effects being paused or resumed. One observer
- * is shared by every lens on the page.
+ * or effects being paused or resumed. One observer is shared by every lens
+ * on the page.
  */
 const watchers = new Set<() => void>();
 let stopWatching: (() => void) | null = null;
@@ -298,12 +296,7 @@ export function watchLensInputs(onChange: () => void) {
       attributes: true,
       attributeFilter: ["class"],
     });
-    const small = matchMedia("(max-width: 640px)");
-    small.addEventListener("change", notify);
-    stopWatching = () => {
-      mo.disconnect();
-      small.removeEventListener("change", notify);
-    };
+    stopWatching = () => mo.disconnect();
   }
   return () => {
     watchers.delete(onChange);

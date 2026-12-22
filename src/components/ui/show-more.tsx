@@ -59,7 +59,7 @@ export function ShowMore({
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="glass hidden h-11 items-center gap-2 rounded-full px-5 text-sm font-medium transition-[translate,box-shadow] duration-300 ease-out hover:-translate-y-0.5 [.js_&]:inline-flex"
+            className="glass-pane glass hidden h-11 items-center gap-2 rounded-full px-5 text-sm font-medium transition-[translate,box-shadow] duration-300 ease-out hover:-translate-y-0.5 [.js_&]:inline-flex"
           >
             {moreLabel}
             <LuChevronDown size={16} aria-hidden="true" />

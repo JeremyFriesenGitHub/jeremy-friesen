@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef } from "react";
-import { useLiquidLens } from "~/hooks/use-liquid-lens";
 import { useMagnetic } from "~/hooks/use-magnetic";
 import { cn } from "~/lib/utils";
 
@@ -19,7 +18,7 @@ interface GlassButtonProps {
 const variants = {
   primary:
     "bg-foreground text-background shadow-[0_14px_30px_-12px_var(--glass-shadow)] hover:-translate-y-0.5 hover:shadow-[0_20px_40px_-14px_var(--glass-shadow)]",
-  glass: "glass hover:-translate-y-0.5",
+  glass: "glass glass-pane hover:-translate-y-0.5",
 } as const;
 
 const sizes = {
@@ -38,7 +37,6 @@ export function GlassButton({
 }: GlassButtonProps) {
   const ref = useRef<HTMLAnchorElement>(null);
   useMagnetic(ref, 0.22);
-  useLiquidLens(ref, { bezel: 10, enabled: variant === "glass" });
 
   return (
     <a

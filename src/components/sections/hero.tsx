@@ -17,7 +17,7 @@ export function Hero() {
       id="top"
       className="relative flex min-h-svh items-center justify-center overflow-hidden px-4 pt-28 pb-20 sm:px-6"
     >
-      {/* Soft scrim so the headline stays readable when a bright blob drifts under it. */}
+      {/* Soft scrim so the headline stays readable over the brighter folds. */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
@@ -29,8 +29,8 @@ export function Hero() {
 
       <HeroTiles />
 
-      {/* Display type and a solid button: the navbar frosts over while they
-          pass underneath (see navbar.tsx). */}
+      {/* Display type: the navbar frosts over while it passes underneath (see
+          navbar.tsx). */}
       <div
         data-nav-frost=""
         className="relative z-10 mx-auto flex w-full max-w-4xl flex-col items-center text-center"
@@ -65,7 +65,7 @@ export function Hero() {
         )}
 
         <div className="mt-9 animate-fade-up" style={delay(160)}>
-          <GlassButton href="#projects" variant="primary" size="lg">
+          <GlassButton href="#projects" size="lg">
             View projects
             <LuArrowDown size={18} aria-hidden="true" />
           </GlassButton>

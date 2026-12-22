@@ -44,7 +44,6 @@
   --animate-menu-in: menu-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-shimmer: shimmer 9s linear infinite;
   --animate-nudge: nudge 2.2s ease-in-out infinite;
-  --animate-lava: lava 40s ease-in-out infinite;
 
   @keyframes float {
     0%,
@@ -80,16 +79,6 @@
       background-position: 200% center;
     }
   }
-  /* CSS lava-lamp fallback (no WebGL): a slow rise and sink. */
-  @keyframes lava {
-    0%,
-    100% {
-      transform: translate3d(0, 38vh, 0) scale(1, 1.05);
-    }
-    50% {
-      transform: translate3d(0, -38vh, 0) scale(1.05, 1);
-    }
-  }
   @keyframes nudge {
     0%,
     100% {
@@ -102,110 +91,100 @@
 }
 
 /* ---------------------------------------------------------------------------
- * Design tokens. Colors are full values (not channels) so they can be read
- * verbatim by the WebGL background and mixed with color-mix() in utilities.
+ * Design tokens. The palette is the background's (lib/glass/field.ts): ink
+ * blues with a little copper where the light turns warm.
  * ------------------------------------------------------------------------ */
 :root {
   color-scheme: light;
 
-  --background: #f7f7fa;
+  --background: #eef3fc;
   --foreground: #0c0c14;
   --muted: #e9e9f0;
-  /* Muted copy sits straight on the aurora: dark enough for 4.5:1 over the
-     brightest blob, checked by the per-glyph contrast probe. */
+  /* Muted copy sits straight on the background: dark enough for 4.5:1 over
+     its deepest folds, checked by the per-glyph contrast probe. */
   --muted-foreground: #23263a;
   --card: rgba(255, 255, 255, 0.55);
   --card-foreground: #0c0c14;
-  /* Primary colours: a true blue, a teal accent and a violet tertiary. */
-  --primary: #1e4fe6;
+  /* Primary colours, all blue here: copper on this light goes brown. */
+  --primary: #1746c4;
   --primary-foreground: #ffffff;
-  /* Text-safe primary: holds 4.5:1 over the brightest aurora blob. */
+  /* Text-safe primary: holds 4.5:1 over the deepest folds. */
   --primary-strong: #071b63;
-  --accent: #0e7490;
+  --accent: #0b2f9c;
   --accent-foreground: #ffffff;
-  --tertiary: #6d28d9;
+  --tertiary: #1f62e0;
   --success: #15803d;
   --border: rgba(12, 12, 20, 0.1);
-  --ring: #1e4fe6;
+  --ring: #1746c4;
 
-  /* Glass surfaces. --glass-from/-to is the default panel; the -clear set is
-     the navbar's own (see .glass-clear). The panel is a thin
-     white film: the lamp shows through it, and the copy inside holds 4.5:1
-     over the lamp's darkest wax (accent-coloured copy through --item-ink). */
-  --glass-from: rgba(255, 255, 255, 0.4);
-  --glass-to: rgba(255, 255, 255, 0.14);
-  /* A thin frost: the lamp shows through, and the links (full-strength
-     foreground) stay well past 4.5:1 over its darkest wax. A dark screenshot
-     is more than it can lift, so the navbar lays -frost on top while one
-     passes under the bar (see navbar.tsx), which holds 4.5:1 over black. */
+  /* Glass made with CSS: the navbar and the phone menu, which page content
+     passes under, and every panel where the scene can't draw them (see
+     .glass-pane). --glass-from/-to is the default panel's tint; the -clear
+     set is the navbar's (see .glass-clear). */
+  --glass-from: rgba(255, 255, 255, 0.62);
+  --glass-to: rgba(255, 255, 255, 0.4);
+  /* A thin film: the background shows through, and the links (full-strength
+     foreground) stay well past 4.5:1 over its folds. A dark screenshot is
+     more than it can lift, so the navbar lays -frost on top while one passes
+     under the bar (see navbar.tsx), which holds 4.5:1 over black. */
   --glass-clear-from: rgba(255, 255, 255, 0.34);
   --glass-clear-to: rgba(255, 255, 255, 0.24);
   --glass-clear-frost: rgba(255, 255, 255, 0.38);
   --glass-clear-sheen: rgba(255, 255, 255, 0.35);
   --glass-clear-edge: rgba(255, 255, 255, 0.6);
   --glass-clear-hi: rgba(255, 255, 255, 0.95);
-  --glass-clear-shadow: rgba(30, 40, 90, 0.26);
+  --glass-clear-shadow: rgba(24, 44, 110, 0.3);
   --glass-rim: rgba(255, 255, 255, 1);
   --glass-edge: rgba(255, 255, 255, 0.72);
   --glass-hi: rgba(255, 255, 255, 1);
   --glass-lo: rgba(12, 12, 20, 0.06);
-  --glass-shadow: rgba(30, 40, 90, 0.24);
+  --glass-shadow: rgba(24, 44, 110, 0.34);
   --glass-glow: rgba(255, 255, 255, 0.85);
   /* A sheen across the top of a panel and a glow just inside its edge. */
   --glass-sheen: rgba(255, 255, 255, 0.38);
   --glass-inner: rgba(255, 255, 255, 0.55);
-  /* Liquid glass: the light caught inside the rim (top left bright, bottom
-     right softer), the darker band a thick edge bends into view, and the
-     specular glint that follows the pointer along the rim. */
+  /* The light caught inside the rim (top left bright, bottom right softer),
+     the darker band a thick edge bends into view, and the specular glint
+     that follows the pointer along the rim. */
   --glass-bevel: rgba(255, 255, 255, 0.95);
   --glass-bevel-lo: rgba(255, 255, 255, 0.6);
   --glass-depth: rgba(40, 52, 110, 0.1);
   --glass-spec: rgba(255, 255, 255, 1);
-  --glass-tile-from: rgba(255, 255, 255, 0.18);
-  --glass-tile-to: rgba(255, 255, 255, 0.04);
-  --glass-blur: 26px;
+  --glass-tile-from: rgba(255, 255, 255, 0.3);
+  --glass-tile-to: rgba(255, 255, 255, 0.12);
+  --glass-blur: 16px;
   /* Ghost marks: logos and icons as a see-through tint of the text. */
   --ghost-ink: rgba(12, 12, 20, 0.6);
-
-  /* Aurora palette shared by the WebGL background and the CSS fallback:
-     blue, teal, violet and sky, bright enough to read as a moving field. */
-  --aurora-1: #3b6cff;
-  --aurora-2: #2dd4bf;
-  --aurora-3: #a78bfa;
-  --aurora-4: #38bdf8;
 }
 
 .dark {
   color-scheme: dark;
 
-  --background: #08080d;
+  --background: #070b17;
   --foreground: #f3f3f8;
-  --muted: #15151f;
+  --muted: #141a2b;
   --muted-foreground: #e8eaf4;
   --card: rgba(255, 255, 255, 0.05);
   --card-foreground: #f3f3f8;
-  --primary: #6b93ff;
+  --primary: #8db1ff;
   --primary-foreground: #04102a;
   --primary-strong: #cfdcff;
-  --accent: #5eead4;
-  --accent-foreground: #042f2e;
-  --tertiary: #c4b5fd;
+  --accent: #e6eeff;
+  --accent-foreground: #04102a;
+  --tertiary: #ffb48c;
   --success: #4ade80;
   --border: rgba(255, 255, 255, 0.1);
-  --ring: #6b93ff;
+  --ring: #8db1ff;
 
-  /* Dark glass is tinted with the page colour, not white: copy inside a
-     card must not depend on which aurora blob is passing behind it. This is
-     as thin as it goes while that copy holds 4.5:1 over the lamp's brightest
-     highlight (accent-coloured copy through --item-ink). */
-  --glass-from: rgba(18, 20, 34, 0.46);
-  --glass-to: rgba(8, 8, 13, 0.28);
-  /* The navbar's clear glass is page-tinted too, and no thinner than this:
-     its links sit directly over the brightest blobs, and this is the least
-     darkening that holds 4.5:1 over a specular highlight on the sky wax.
-     A white screenshot needs more: -frost is added while one is under the
-     bar, which holds 4.5:1 over white, including on the active link while
-     it is hovered (its pill, hover fill and the bar's glow all lighten it). */
+  /* Dark glass is tinted with the page colour, not white: copy inside must
+     not depend on which fold is passing behind it. */
+  --glass-from: rgba(14, 19, 36, 0.66);
+  --glass-to: rgba(7, 11, 23, 0.5);
+  /* The navbar's clear glass is page-tinted too: its links sit directly over
+     the lit crests. A white screenshot needs more: -frost is added while one
+     is under the bar, which holds 4.5:1 over white, including on the active
+     link while it is hovered (its pill, hover fill and the bar's glow all
+     lighten it). */
   --glass-clear-from: rgba(8, 8, 13, 0.44);
   --glass-clear-to: rgba(8, 8, 13, 0.34);
   --glass-clear-frost: rgba(8, 8, 13, 0.58);
@@ -226,24 +205,11 @@
   --glass-depth: rgba(0, 0, 0, 0.15);
   --glass-spec: rgba(255, 255, 255, 0.95);
   /* The hero's floating tiles carry only an icon, so their glass can be
-     nearly clear and show the lamp at full colour. */
+     nearly clear and show the background at full colour. */
   --glass-tile-from: rgba(255, 255, 255, 0.05);
   --glass-tile-to: rgba(255, 255, 255, 0.01);
-  --glass-blur: 28px;
+  --glass-blur: 18px;
   --ghost-ink: rgba(243, 243, 248, 0.62);
-
-  --aurora-1: #6d28d9;
-  --aurora-2: #2a4fe8;
-  --aurora-3: #0c8a7f;
-  --aurora-4: #0c8fcf;
-}
-
-/* Blur is the one expensive thing on this page; dial it back on phones. */
-@media (max-width: 640px) {
-  :root,
-  .dark {
-    --glass-blur: 12px;
-  }
 }
 
 @layer base {
@@ -259,6 +225,8 @@
 
   body {
     @apply bg-background font-sans text-foreground antialiased;
+    /* The glass canvas is placed by page coordinates (ui/backdrop.tsx). */
+    position: relative;
     min-height: 100dvh;
     overflow-x: clip;
     text-rendering: optimizeLegibility;
@@ -305,6 +273,13 @@
 
 /* ---------------------------------------------------------------------------
  * Liquid glass surfaces
+ *
+ * Cards, buttons and tiles are panes drawn in WebGL (lib/glass/scene.ts):
+ * the element carries `glass glass-pane`, and once the scene runs
+ * (html.gl-glass) it draws the refracting slab under the element and the CSS
+ * look below steps aside. What CSS draws is the navbar and the phone menu,
+ * which page content passes under and only the browser can blur, and
+ * everything else while there is no scene.
  *
  *  .glass        translucent panel: a thin gradient fill with a sheen across the
  *                top, backdrop blur, and the parts that make it read as a thick
@@ -454,7 +429,6 @@
   --glass-edge: var(--glass-clear-edge);
   --glass-hi: var(--glass-clear-hi);
   --glass-shadow: var(--glass-clear-shadow);
-  --glass-blur: 28px;
   background:
     linear-gradient(180deg, var(--glass-clear-sheen), transparent 60%),
     linear-gradient(135deg, var(--glass-from), var(--glass-to));
@@ -467,7 +441,7 @@
    beside the glass rather than by the glass. A backdrop-filter element is
    drawn into a surface of its own, which its own shadow would stretch well
    past the card on every side, and that whole surface is drawn again on
-   every scroll and lamp frame; beside it, the shadow is painted once with
+   every scroll and background frame; beside it, the shadow is painted once with
    the page. Outer shadows never paint under their own box, so the glass has
    nothing new behind it. Both parts fade in by themselves on a scroll
    reveal (see .reveal), delayed by the reveal's stagger. */
@@ -562,17 +536,22 @@
   box-shadow: inset 0 1px 0 0 var(--glass-hi);
 }
 
-/* Fixed, full-viewport film grain that gives the glass something to bite on. */
-@utility noise {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 160px 160px;
+/* A still of the background, from the first paint until the scene fades in
+   over it, and for good where it can't run (made by `npm run still`). */
+@utility backdrop-still {
+  background: var(--background) url("/backdrop/light.webp") center / cover;
+  .dark & {
+    background-image: url("/backdrop/dark.webp");
+  }
 }
 
 /* Gradient text. Static by default; add text-liquid-animate for the slow shimmer
    (a repaint-only animation, so it is reserved for the hero surname). */
 @utility text-liquid {
-  /* Plain gradient first; the oklch one below replaces it where supported,
-     so unsupported browsers never drop the background and lose the text. */
+  /* Plain gradient first; the oklab one below replaces it where supported,
+     so unsupported browsers never drop the background and lose the text.
+     oklab goes from blue to copper through pale silk; oklch would go the
+     long way round, through pink. */
   background-image: linear-gradient(
     100deg,
     var(--primary) 0%,
@@ -582,7 +561,7 @@
     var(--primary) 100%
   );
   background-image: linear-gradient(
-    100deg in oklch,
+    100deg in oklab,
     var(--primary) 0%,
     var(--accent) 35%,
     var(--tertiary) 55%,
@@ -614,13 +593,13 @@
   .accent-scope {
     --item-accent: var(--accent-light, var(--primary));
     /* The accent as text: pulled toward the page's text colour, so it holds
-       4.5:1 on glass whatever the lamp is doing behind it. Fills, dots and
+       4.5:1 on glass whatever is passing behind it. Fills, dots and
        tints keep the accent itself. */
     --item-ink: color-mix(in oklab, var(--item-accent) 66%, black);
   }
   .dark .accent-scope {
     --item-accent: var(--accent-dark, var(--primary));
-    --item-ink: color-mix(in oklab, var(--item-accent) 60%, white);
+    --item-ink: color-mix(in oklab, var(--item-accent) 48%, white);
   }
 
   /* Scroll reveal (see components/ui/reveal.tsx). Hidden only once JS has
@@ -726,16 +705,30 @@
   }
 }
 
+/* Glass drawn by the scene (lib/glass/scene.ts): the element keeps its shape
+   and its drop shadow, and everything that made it look like glass in CSS
+   steps aside for the pane drawn under it. */
+html.gl-glass .glass-pane {
+  background: none;
+  border-color: transparent;
+  box-shadow: var(--glass-drop, 0 28px 64px -28px var(--glass-shadow));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  &::before,
+  &::after {
+    display: none;
+  }
+}
+
 /* Outside any layer on purpose: the animations are utilities, and the
    utilities layer beats every rule in the components layer, so from there
    these never applied. */
 
 /* Effects paused with the toggle (see components/ui/effects-toggle.tsx):
-   the lamp holds a still frame (liquid-background.tsx) and these hold
+   the background holds a still frame (lib/glass/scene.ts) and these hold
    theirs too. Paused rather than removed: a tile's tilt lives in its
    keyframes, so removing the animation would stand it upright. */
-.reduce-effects
-  :is(.animate-float, .animate-lava, .animate-nudge, .text-liquid-animate) {
+.reduce-effects :is(.animate-float, .animate-nudge, .text-liquid-animate) {
   animation-play-state: paused;
 }
 

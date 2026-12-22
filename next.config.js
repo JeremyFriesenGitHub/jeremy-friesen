@@ -19,7 +19,7 @@ const isPreview = process.env.VERCEL_ENV === "preview";
  * Tailwind and the components set inline `style` attributes.
  *
  * Every asset the site renders is first-party, so `img-src`, `font-src` and `connect-src` are
- * locked to `'self'` (plus `data:` for the inline SVG noise texture and self-hosted fonts).
+ * locked to `'self'` (plus `data:` for the navbar lens's map, see `src/lib/liquid-lens.ts`, and self-hosted fonts).
  */
 const csp = [
   `default-src 'self'`,
