@@ -225,7 +225,7 @@
 
   body {
     @apply bg-background font-sans text-foreground antialiased;
-    /* The glass canvas is placed by page coordinates (ui/backdrop.tsx). */
+    /* The scene is placed by page coordinates (background/). */
     position: relative;
     min-height: 100dvh;
     overflow-x: clip;
@@ -705,13 +705,17 @@
   }
 }
 
-/* Glass drawn by the scene (lib/glass/scene.ts): the element keeps its shape
-   and its drop shadow, and everything that made it look like glass in CSS
-   steps aside for the pane drawn under it. */
+/* Glass drawn by the scene (lib/glass/scene.ts): the element keeps its shape,
+   and everything that made it look like glass in CSS steps aside for the pane
+   drawn under it, a card's shadow included (SHADOW_FRAG in shaders.ts, which
+   repeats it: a phone is slow to paint it as the page scrolls). */
+html.gl-glass .glass-card::before {
+  display: none;
+}
 html.gl-glass .glass-pane {
   background: none;
   border-color: transparent;
-  box-shadow: var(--glass-drop, 0 28px 64px -28px var(--glass-shadow));
+  box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   &::before,

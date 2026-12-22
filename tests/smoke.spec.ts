@@ -1,5 +1,11 @@
 import { existsSync, readdirSync } from "node:fs";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import {
+  devices,
+  expect,
+  test,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { requiredRatio, worstContrast } from "./contrast";
 
 type Theme = "light" | "dark";
@@ -65,8 +71,8 @@ test("the home page renders the hero and draws the background", async ({
   );
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 
-  // The background, and the glass that lies in the page over it.
-  await expect(page.locator("canvas[data-ready]")).toHaveCount(2);
+  // The background with the glass on it: the sheet on show and the spare.
+  await expect(page.locator("[data-ready] canvas")).toHaveCount(2);
   // The rest hidden: what is left is the background, which must not be flat.
   await page.addStyleTag({
     content: "main, header, .backdrop-still { visibility: hidden !important }",
@@ -292,7 +298,7 @@ test("the effects toggle pauses the background and the choice persists", async (
   await page.reload({ waitUntil: "networkidle" });
   await expect(html).toHaveClass(/reduce-effects/);
   // The background holds a still frame rather than disappearing.
-  await expect(page.locator("canvas[data-ready]")).toHaveCount(2);
+  await expect(page.locator("[data-ready] canvas")).toHaveCount(2);
   // Past the picture's fade-in.
   await page.waitForTimeout(900);
   const region = { x: 0, y: 100, width: 300, height: 600 };
@@ -364,18 +370,18 @@ test("cards are panes drawn in WebGL, which stay under their card as the page sc
     content:
       "html { scroll-behavior: auto !important } *, *::before, *::after { transition: none !important } main { opacity: 0 }",
   });
-  // The canvas moves with the page by itself, before any script has run.
+  // The picture moves with the page by itself, before any script has run.
   const [scrolled, moved] = await page.evaluate(() => {
-    const panes = document.querySelector("canvas:not(.fixed)")!;
-    const at = [window.scrollY, panes.getBoundingClientRect().top] as const;
+    const sheet = document.querySelector("[data-ready] canvas")!;
+    const at = [window.scrollY, sheet.getBoundingClientRect().top] as const;
     window.scrollBy(0, 120);
     return [
       window.scrollY - at[0],
-      at[1] - panes.getBoundingClientRect().top,
+      at[1] - sheet.getBoundingClientRect().top,
     ] as const;
   });
   expect(scrolled).toBe(120);
-  expect(moved, "the glass canvas scrolls with the page").toBeCloseTo(120, 0);
+  expect(moved, "the glass scrolls with the page").toBeCloseTo(120, 0);
 
   // With the page's own paint hidden, the light on a card's rim is the
   // glass's. It comes from the top left and turns a little with the scroll,
@@ -408,25 +414,30 @@ test("cards are panes drawn in WebGL, which stay under their card as the page sc
   }
 });
 
+/** Makes the page believe the browser has no WebGL 2. */
+async function withoutWebGL2(page: Page) {
+  await page.addInitScript(() => {
+    type Get = (
+      this: HTMLCanvasElement,
+      type: string,
+      ...rest: unknown[]
+    ) => RenderingContext | null;
+    const proto = HTMLCanvasElement.prototype as unknown as {
+      getContext: Get;
+    };
+    const get = Object.getOwnPropertyDescriptor(proto, "getContext")!
+      .value as Get;
+    proto.getContext = function (this: HTMLCanvasElement, type, ...rest) {
+      return type === "webgl2" ? null : get.call(this, type, ...rest);
+    };
+  });
+}
+
 for (const theme of ["dark", "light"] as const) {
   test(`without WebGL 2 the glass is CSS over a still background, and readable (${theme})`, async ({
     page,
   }) => {
-    await page.addInitScript(() => {
-      type Get = (
-        this: HTMLCanvasElement,
-        type: string,
-        ...rest: unknown[]
-      ) => RenderingContext | null;
-      const proto = HTMLCanvasElement.prototype as unknown as {
-        getContext: Get;
-      };
-      const get = Object.getOwnPropertyDescriptor(proto, "getContext")!
-        .value as Get;
-      proto.getContext = function (this: HTMLCanvasElement, type, ...rest) {
-        return type === "webgl2" ? null : get.call(this, type, ...rest);
-      };
-    });
+    await withoutWebGL2(page);
     await openHome(page, theme);
     await expect(page.locator("html")).not.toHaveClass(/gl-glass/);
     const card = page.locator("#experience .glass-card > .glass").first();
@@ -460,22 +471,16 @@ for (const theme of ["dark", "light"] as const) {
 }
 
 test("the background keeps moving while the page scrolls", async ({ page }) => {
-  // Counts the background's frames: one draw each on its canvas.
+  // Counts the scene's frames: each makes one set of smaller copies.
   await page.addInitScript(() => {
     const w = window as unknown as { frames: number };
     w.frames = 0;
     const proto = WebGL2RenderingContext.prototype;
-    type Draw = (
-      this: WebGL2RenderingContext,
-      mode: number,
-      first: number,
-      count: number,
-    ) => void;
-    const draw = Object.getOwnPropertyDescriptor(proto, "drawArrays")!
-      .value as Draw;
-    proto.drawArrays = function (this: WebGL2RenderingContext, ...args) {
-      if ((this.canvas as HTMLCanvasElement).matches(".fixed")) w.frames++;
-      draw.apply(this, args);
+    const make = Object.getOwnPropertyDescriptor(proto, "generateMipmap")!
+      .value as (this: WebGL2RenderingContext, target: number) => void;
+    proto.generateMipmap = function (this: WebGL2RenderingContext, target) {
+      w.frames++;
+      make.call(this, target);
     };
   });
   await openHome(page, "dark");
@@ -544,15 +549,104 @@ test("every card follows the mouse, the stats, judging and footer cards too", as
   }
 });
 
+for (const device of ["phone", "desktop"] as const) {
+  test(`scrolling up and down fast never outruns the glass or moves what is on show (${device})`, async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({
+      baseURL,
+      ...(device === "phone"
+        ? { ...devices["iPhone 14"], defaultBrowserType: undefined }
+        : { viewport: { width: 1440, height: 900 } }),
+    });
+    const page = await context.newPage();
+    // Timed as on a device with a GPU, where the scene runs at 60 frames a
+    // second. The frames are counted out by hand below and nothing is
+    // painted, so the pace of the machine that runs the test is no matter.
+    await page.addInitScript(() => {
+      const proto = WebGL2RenderingContext.prototype;
+      const get = Reflect.get(proto, "getParameter") as (n: number) => unknown;
+      proto.getParameter = function (name: number) {
+        return name === 0x9246 ? "GPU" : get.call(this, name);
+      };
+      proto.drawArrays = () => undefined;
+      proto.generateMipmap = () => undefined;
+    });
+    await openHome(page, "dark");
+    await page.addStyleTag({
+      content: "html { scroll-behavior: auto !important }",
+    });
+    const results = await page.evaluate(async () => {
+      const real = window.requestAnimationFrame.bind(window);
+      let queue: FrameRequestCallback[] = [];
+      window.requestAnimationFrame = (f) => queue.push(f);
+      await new Promise((r) => real(r));
+      const sheets = [
+        ...document.querySelectorAll<HTMLCanvasElement>("[data-ready] canvas"),
+      ];
+      const out = [];
+      let now = performance.now();
+      for (const peak of [1500, 4000, 7000]) {
+        // Swings of three views and back, `peak` px/s at their fastest.
+        const swing = innerHeight * 1.5;
+        const at = (ms: number) =>
+          3000 + swing * Math.sin(((ms / 1000) * peak) / swing);
+        const seen = sheets.map(() => "");
+        const start = now;
+        let bare = 0;
+        let jumped = 0;
+        let turns = -1;
+        for (let i = 0; i < 360; i++) {
+          now += 1000 / 60;
+          window.scrollTo(0, at(now - start));
+          const due = queue;
+          queue = [];
+          for (const f of due) f(now);
+          // By the time this frame is seen, the browser has scrolled on.
+          const past = at(now - start + 50) - window.scrollY;
+          const shown = sheets
+            .filter((c) => c.style.opacity === "1")
+            .map((c) => c.getBoundingClientRect());
+          // The first frames follow a jump from the last swing's end.
+          const top = Math.max(past, -window.scrollY);
+          let reach = top;
+          for (const r of shown.sort((a, b) => a.top - b.top))
+            if (r.top <= reach) reach = Math.max(reach, r.bottom);
+          if (i > 10 && reach < top + innerHeight) bare++;
+          sheets.forEach((c, k) => {
+            const place = c.style.opacity === "1" ? c.style.transform : "";
+            if (i > 10 && place && seen[k] && place !== seen[k]) jumped++;
+            if (place && !seen[k]) turns++;
+            seen[k] = place;
+          });
+        }
+        out.push({ peak, bare, jumped, turned: turns > 2 });
+      }
+      return out;
+    });
+    for (const result of results)
+      expect(result).toEqual({
+        peak: result.peak,
+        bare: 0,
+        jumped: 0,
+        turned: true,
+      });
+    await context.close();
+  });
+}
+
 test("a card casts its drop shadow beside its glass, not from it", async ({
   page,
 }) => {
+  // In WebGL the scene draws the shadow; this is the CSS glass's.
+  await withoutWebGL2(page);
   await openHome(page, "light");
   const card = page.locator("#experience .glass-card").first();
   const glass = card.locator(":scope > .glass");
-  // The scene draws the glass's lights; its own outer shadow is empty.
   const own = await glass.evaluate((e) => getComputedStyle(e).boxShadow);
-  expect(own).toBe("rgba(0, 0, 0, 0) 0px 0px 0px 0px");
+  expect(own).toContain("rgba(0, 0, 0, 0) 0px 0px 0px 0px");
+  expect(own).not.toContain("28px 64px -28px");
   const cast = await card.evaluate(
     (e) => getComputedStyle(e, "::before").boxShadow,
   );

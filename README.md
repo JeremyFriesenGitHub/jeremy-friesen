@@ -65,10 +65,11 @@ All copy and links live in `src/data/`:
   with the accent text colour (`--item-ink`). Change one and re-measure. The navbar
   uses `backdrop-filter` instead, because page content passes under it.
 - **Background:** folded satin, drawn by the GLSL in `src/lib/glass/field.ts`.
-  `src/lib/glass/scene.ts` runs it: two canvases, one fixed behind the page and one
-  that scrolls with it and holds the glass. It lowers its resolution when frames run
-  late, stops when the tab is hidden, and holds still (the glass still follows the
-  page) for reduced motion or the pause button.
+  `src/lib/glass/scene.ts` runs it. Background and glass are one picture on a canvas
+  that lies in the page and is longer than the view, so the browser scrolls it like an
+  image and nothing trembles on a phone. A second canvas takes over, already drawn,
+  before the first runs out. The scene lowers its resolution when frames run late,
+  stops when the tab is hidden, and holds still for reduced motion or the pause button.
 - **Icons:** the sections draw their icons from one SVG sprite, served at
   `/icons.svg` by `src/app/icons.svg/route.ts` and placed with `<use>` by
   `components/ui/icon.tsx`. Add an icon to `src/lib/icons.ts` (it is still

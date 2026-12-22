@@ -29,7 +29,7 @@ vec3 field(vec2 px){
   float t=u_t;
   float size=clamp(min(u_res.x,u_res.y)/900.0,0.62,1.35);
   float unit=215.0*size;               // CSS px from one sheet to the next
-  vec2 v=(px-0.5*u_res+vec2(0.0,u_scroll))/unit;
+  vec2 v=(px-0.5*u_res)/unit;
 
   // Lay the stack on a diagonal, then bend all of it into long S-curves.
   // (x, y) is the place in the stack; gx and gy are their gradients.
