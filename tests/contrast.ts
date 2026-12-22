@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 /**
  * Measures the contrast of real text against whatever is actually behind it,
- * since the lava lamp puts a different colour under every glyph. For each
+ * since the background puts a different colour under every glyph. For each
  * selector: find its text runs, make the glyphs transparent, screenshot the
  * element's box, and compare the text colour with every backdrop pixel under
  * the runs. Returns the 5th-percentile ratio, so a few bright pixels under a

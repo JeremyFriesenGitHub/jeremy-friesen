@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * Smoke tests against the production build (tests/). `npm run build` first;
  * the config starts `next start` itself. Headless Chromium has no GPU, so
- * WebGL runs on SwiftShader, which is enough to prove the lava lamp draws.
+ * WebGL runs on SwiftShader, which is enough to prove the background and the glass draw.
  * PLAYWRIGHT_CHROMIUM_PATH points at a Chromium to use instead of the one
  * `npx playwright install` downloads.
  */

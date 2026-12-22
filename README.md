@@ -9,7 +9,8 @@ Live at [jeremy-friesen.com](https://jeremy-friesen.com).
 - **Tailwind CSS v4** with a CSS-first design system (`src/app/globals.css`)
 - No animation library: scroll reveals, the hero word rotation and magnetic hover are
   CSS transitions/keyframes driven by one `IntersectionObserver` and a few pointer handlers
-- A single-pass **WebGL** "liquid aurora" background with a CSS fallback
+- A **WebGL 2** scene for the moving background and the glass panels that bend it, with
+  a still image and CSS glass as the fallback
 - Hosted on **Vercel**; CI on GitHub Actions (`npm ci`, lint, typecheck, build, Playwright smoke tests, audit)
 
 ## Local development
@@ -26,13 +27,14 @@ npm run check      # eslint + tsc --noEmit (CI runs this and then `npm run build
 npm run build      # production build
 npm run preview    # build, then serve the production build
 npm run test:smoke # Playwright against the production build (run `npm run build` first)
+npm run still      # redraw the fallback image after changing the background
 npm run format:write
 ```
 
 The smoke tests (`tests/`) start `next start` themselves and check that the
-pages render, the lava lamp draws, the projects grid expands, the old project
-page addresses redirect to the projects section, and body text keeps 4.5:1
-contrast over the moving background. They need Chromium: `npx playwright install chromium`
+pages render, the background and the glass draw (and fall back without WebGL 2),
+the projects grid expands, the old project page addresses redirect to the
+projects section, and body text keeps 4.5:1 contrast over the moving background. They need Chromium: `npx playwright install chromium`
 once, or point `PLAYWRIGHT_CHROMIUM_PATH` at an existing one.
 
 ## Content
@@ -54,17 +56,19 @@ All copy and links live in `src/data/`:
 - **Theme:** `html.dark` toggles dark mode; the choice is persisted in `localStorage`
   and otherwise follows the OS. An inline script in `layout.tsx` applies it before
   first paint, and the toggle uses the View Transitions API where available.
-- **Glass:** `.glass`, `.glass-strong` and `.glass-pill` utilities in `globals.css`.
-  Cards pass pointer position to `--mx`/`--my` for the specular highlight. Nested
-  elements use `.glass-pill` (no backdrop blur) to keep compositing cheap.
-  The panels are thin on purpose, so the lamp shows through them: the tint
-  (`--glass-from`/`--glass-to`), the lamp's strength below the hero (`LAMP_DIM`
-  in `liquid-background.tsx`) and the accent text colour (`--item-ink`) are
-  tuned together so text on glass keeps 4.5:1. Change one and re-measure.
-- **Background:** `src/components/background/liquid-background.tsx` renders at
-  roughly half resolution, caps itself at 30 fps (20 fps below the hero), pauses
-  when the tab is hidden, and draws a single static frame for reduced-motion or
-  data-saver users.
+- **Glass:** give an element the `glass-pane` class and the scene draws a slab of glass
+  under it: rounded edges that bend and split the background, a frosted face, and a
+  rim that catches the light. It works in every browser with WebGL 2, Safari and
+  phones included. Without it the element keeps its CSS look (`.glass` and friends in
+  `globals.css`). The face is held to a brightness that text stays readable on
+  (`KNEE`/`ROOM` and `FLOOR` in `src/lib/glass/shaders.ts`), which is tuned together
+  with the accent text colour (`--item-ink`). Change one and re-measure. The navbar
+  uses `backdrop-filter` instead, because page content passes under it.
+- **Background:** folded satin, drawn by the GLSL in `src/lib/glass/field.ts`.
+  `src/lib/glass/scene.ts` runs it: two canvases, one fixed behind the page and one
+  that scrolls with it and holds the glass. It lowers its resolution when frames run
+  late, stops when the tab is hidden, and holds still (the glass still follows the
+  page) for reduced motion or the pause button.
 - **Icons:** the sections draw their icons from one SVG sprite, served at
   `/icons.svg` by `src/app/icons.svg/route.ts` and placed with `<use>` by
   `components/ui/icon.tsx`. Add an icon to `src/lib/icons.ts` (it is still
@@ -82,17 +86,18 @@ All copy and links live in `src/data/`:
 ```
 ├── .github/workflows/ci.yml
 ├── public/images/               # optimised WebP assets
+├── public/backdrop/             # the background as a still, made by `npm run still`
 ├── src/
 │   ├── app/                     # layout, page, not-found, globals.css, metadata routes, icons, icons.svg
 │   ├── components/
-│   │   ├── background/          # WebGL aurora + loader
+│   │   ├── background/          # the canvases for the background and the glass
 │   │   ├── effects/             # magnetic hover
 │   │   ├── sections/            # hero, experience, community, projects, hackathons, skills, certifications, footer, rotating-word
 │   │   ├── ui/                  # glass-card, glass-button, chip, icon, reveal, section, section-heading, theme-toggle, year
 │   │   └── navbar.tsx
 │   ├── data/                    # all site content
 │   ├── hooks/                   # use-theme, use-active-section, use-pointer-glow
-│   ├── lib/                     # cn(), site constants, the icon registry and sprite
+│   ├── lib/                     # cn(), site constants, the icon registry and sprite, glass/ (shaders and scene)
 │   └── env.js                   # validated environment variables
 ├── eslint.config.js
 ├── next.config.js

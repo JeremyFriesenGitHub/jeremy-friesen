@@ -22,9 +22,8 @@ const SETTLE_MS = 150;
  * Maps are built when the browser is idle, so a page of glass doesn't make
  * one long task. When the element's size changes the lens is dropped at
  * once (the plain blur fits any size) and rebuilt once the size has settled,
- * not on every frame of a window drag. A theme switch or crossing the small
- * screen breakpoint rebuilds it with that blur, and while effects are
- * paused it isn't built at all.
+ * not on every frame of a window drag. A theme switch rebuilds it with that
+ * theme's blur, and while effects are paused it isn't built at all.
  */
 export function useLiquidLens<T extends HTMLElement>(
   ref: RefObject<T | null>,

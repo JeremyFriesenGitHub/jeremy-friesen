@@ -19,23 +19,24 @@ export function Experience() {
       />
 
       <div className="relative mx-auto max-w-3xl">
-        {/* Rail: beside the list, not inside it, so the list holds only items. */}
-        <div
-          aria-hidden="true"
-          className="absolute top-2 bottom-2 left-[19px] w-px bg-linear-to-b from-primary via-accent to-tertiary opacity-70"
-        />
-
         <ol>
           {experiences.map((exp, i) => (
             <li
               key={`${exp.title}-${exp.date}`}
               className="group relative mb-8 pl-12 last:mb-0 sm:pl-16"
             >
-              {/* The employer's mark sits on the rail, in place of a dot, on
-                  the page colour so the rail doesn't show through its glass. */}
+              {/* The rail runs from mark to mark and stops short of each, so
+                  it doesn't show through their glass. */}
+              {i < experiences.length - 1 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-16 -bottom-10 left-[19px] w-0.5 rounded-full bg-foreground/25"
+                />
+              )}
+              {/* The employer's mark, a small pane of glass in place of a dot. */}
               <span
                 aria-hidden="true"
-                className="accent-scope absolute top-5 left-0 block rounded-full bg-background shadow-[0_0_0_4px_var(--background)] sm:top-4 sm:rounded-xl"
+                className="accent-scope glass-pane glass absolute top-5 left-0 block rounded-full [--glass-drop:0_0_#0000] sm:top-4 sm:rounded-xl"
                 style={
                   {
                     "--accent-dark": exp.color,
@@ -48,7 +49,7 @@ export function Experience() {
                   logo={exp.logo}
                   fallbackIcon="maple-leaf"
                   size={40}
-                  className="rounded-full sm:rounded-xl"
+                  className="rounded-full bg-transparent shadow-none sm:rounded-xl"
                 />
               </span>
 
