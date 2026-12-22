@@ -575,6 +575,27 @@ test("a clicked nav link keeps the pill while the page scrolls to its section", 
   await expect.poll(under).toBe(true);
 });
 
+test("chips keep their tight line height when a section sets their text size", async ({
+  page,
+}) => {
+  await openHome(page, "dark");
+  // Experience and Community pass `text-xs` / `text-[11px]` to the Chip;
+  // `cn()` must not drop the Chip's `leading-none` for it.
+  const chips = page.locator(
+    "#experience span.glass-pill.font-mono, #community span.glass-pill.font-mono",
+  );
+  expect(await chips.count()).toBeGreaterThan(0);
+  const loose = await chips.evaluateAll((els) =>
+    els
+      .map((el) => {
+        const s = getComputedStyle(el);
+        return { text: el.textContent, lh: s.lineHeight, fs: s.fontSize };
+      })
+      .filter(({ lh, fs }) => lh !== fs),
+  );
+  expect(loose).toEqual([]);
+});
+
 test("every logo has a ghost mask", () => {
   const missing = readdirSync("public/logos")
     .filter((f) => /\.(webp|png|jpe?g)$/i.test(f))
