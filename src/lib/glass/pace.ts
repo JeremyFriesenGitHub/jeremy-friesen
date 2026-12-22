@@ -1,26 +1,27 @@
 /** Milliseconds between frames past which drawing counts as slow. */
-const SLOW = 23;
+const SLOW = 21;
 
-/** Frames that are averaged for one verdict. */
-const WINDOW = 45;
+/** Frames averaged for one verdict, or fewer if they take this long, in ms. */
+const WINDOW = 20;
+const WINDOW_MS = 500;
 
 /** Smooth running after which a better picture is tried again, in ms. */
 const RETRY = 30_000;
 
 /**
  * Picks how finely to draw from how late the frames come. Tier 0 is the
- * finest, `last` the coarsest.
+ * finest, and at `last` nothing moves any more.
  *
  * Two slow windows in a row start a descent, a tier per slow window: one
- * alone may be the page loading or another app. If even the coarsest tier
- * comes no faster, the drawing isn't what holds the frames back (a phone
- * saving power runs at 30 whatever is drawn), so it returns to where it was
- * and stays. After a long smooth stretch it tries a tier up, so a short spell
- * of load doesn't soften the picture for good: less often each time, and
- * back at the first slow window.
+ * alone may be the page loading or another app. If holding still is no
+ * faster, the drawing isn't what keeps the frames back (a phone saving power
+ * runs at 30 whatever is drawn), so it returns to where it was and stays. If
+ * it is, it stays still. After a long smooth stretch in between it tries a
+ * tier up, so a short spell of load doesn't soften the picture for good: less
+ * often each time, and back at the first slow window.
  *
- * Give the returned function the time each drawn frame took to arrive; it
- * answers with the tier to use from now on.
+ * Feed it the time that frames took to arrive while the scene was drawing,
+ * and at `last` while it wasn't; it answers with the tier to use from now on.
  */
 export function createPace(last: number) {
   let tier = 0;
@@ -33,15 +34,20 @@ export function createPace(last: number) {
   /** Where the current descent began, and the frame time it began with. */
   let from: { tier: number; ms: number } | null = null;
 
-  return (ms: number): number => {
+  const feed = (ms: number): number => {
     // A gap this long is a sleep or a hidden tab, not a frame.
     if (settled || ms > 250) return tier;
     sum += ms;
-    if (++count < WINDOW) return tier;
+    if (++count < WINDOW && sum < WINDOW_MS) return tier;
     const mean = sum / count;
     const span = sum;
     sum = count = 0;
 
+    if (tier === last) {
+      settled = true;
+      if (from && mean > from.ms * 0.85) tier = from.tier;
+      return tier;
+    }
     if (mean <= SLOW) {
       from = null;
       slow = 0;
@@ -54,15 +60,12 @@ export function createPace(last: number) {
       }
       return tier;
     }
-
     smooth = 0;
     if (++slow < 2) return tier;
     from ??= { tier, ms: mean };
-    if (tier < last) tier++;
-    else {
-      settled = true;
-      if (mean > from.ms * 0.9) tier = from.tier;
-    }
+    // Frames this late won't be saved by a slightly softer picture.
+    tier = mean > SLOW * 2 ? last : tier + 1;
     return tier;
   };
+  return { feed, settled: () => settled };
 }

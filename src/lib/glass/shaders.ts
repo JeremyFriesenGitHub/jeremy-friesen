@@ -55,25 +55,38 @@ out vec4 o_col;
 uniform sampler2D u_tex;
 uniform vec2 u_out;
 uniform vec2 u_step;
-uniform float u_lod;     // how coarse a copy to read
 void main(){
   vec2 uv=gl_FragCoord.xy/u_out;
-  vec3 s=textureLod(u_tex,uv,u_lod).rgb*0.2006;
+  vec3 s=textureLod(u_tex,uv,0.0).rgb*0.2006;
   float w[5]=float[5](0.1770,0.1216,0.0651,0.0271,0.0088);
   for(int i=0;i<5;i++){
     vec2 at=u_step*float(i+1);
-    s+=(textureLod(u_tex,uv+at,u_lod).rgb+textureLod(u_tex,uv-at,u_lod).rgb)*w[i];
+    s+=(textureLod(u_tex,uv+at,0.0).rgb+textureLod(u_tex,uv-at,0.0).rgb)*w[i];
   }
   o_col=vec4(s,1.0);
 }
 `;
 
-/** Puts the background on the sheet. */
+/**
+ * Puts the background on the sheet. It is drawn a few times smaller, and
+ * enlarged with a cubic B-spline (four reads, each between two pixels), which
+ * leaves no trace of the small picture's grid. A grain of noise below what
+ * can be seen keeps its dark blues from showing in steps.
+ */
 export const COPY_FRAG = `${HEAD}
 out vec4 o_col;
 uniform sampler2D u_tex;
 uniform vec2 u_out;
-void main(){o_col=vec4(textureLod(u_tex,gl_FragCoord.xy/u_out,0.0).rgb,1.0);}
+void main(){
+  vec2 s=vec2(textureSize(u_tex,0)),p=gl_FragCoord.xy/u_out*s-0.5;
+  vec2 f=fract(p),i=p-f+0.5,f2=f*f,f3=f2*f,e=1.0-f;
+  vec2 w0=e*e*e/6.0,w1=(4.0-6.0*f2+3.0*f3)/6.0,w3=f3/6.0,g0=w0+w1,g1=1.0-g0;
+  vec2 a=(i-1.0+w1/g0)/s,b=(i+1.0+w3/g1)/s;
+  vec3 c=(textureLod(u_tex,a,0.0).rgb*g0.x+textureLod(u_tex,vec2(b.x,a.y),0.0).rgb*g1.x)*g0.y
+        +(textureLod(u_tex,vec2(a.x,b.y),0.0).rgb*g0.x+textureLod(u_tex,b,0.0).rgb*g1.x)*g1.y;
+  float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
+  o_col=vec4(c+(n-0.5)/255.0,1.0);
+}
 `;
 
 /** One pane: a quad a little larger than the element, turned with it. */
@@ -139,7 +152,6 @@ uniform float u_solid;   // 1 when the visitor asked for calmer glass
 uniform float u_frosty;  // how much of the face is frosted
 uniform float u_focus;   // 1 while it holds the keyboard's focus
 uniform vec3 u_mouse;    // x, y (canvas px), presence
-uniform float u_sun;     // turns the light a little as the page scrolls
 uniform sampler2D u_sharp;
 uniform sampler2D u_frost;
 
@@ -217,12 +229,10 @@ void main(){
   }
   col=pow(l,vec3(1.0/2.2));
 
-  // Light: from the top left, swinging toward the pointer when it is near
-  // and a little with the scroll. It catches the edge that faces it and,
-  // more softly, the far one, as light leaves a slab.
+  // Light: from the top left, swinging toward the pointer when it is near.
+  // It catches the edge that faces it and, more softly, the far one, as
+  // light leaves a slab.
   vec2 sun=vec2(-0.62,-0.78);
-  float cs=cos(u_sun),sn=sin(u_sun);
-  sun=vec2(sun.x*cs-sun.y*sn,sun.x*sn+sun.y*cs);
   vec2 toMouse=u_mouse.xy-u_box.xy;
   float near=u_mouse.z*0.85*exp(-dot(toMouse,toMouse)/490000.0);
   sun=normalize(mix(sun,toMouse/max(length(toMouse),1.0),near));
