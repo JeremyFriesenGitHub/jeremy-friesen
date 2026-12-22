@@ -1,11 +1,14 @@
 import { createPace } from "./pace";
 import {
   BLUR_FRAG,
+  COPY_FRAG,
   FIELD_FRAG,
   FULL_VERT,
   MAX_DROPS,
   PANE_FRAG,
   PANE_VERT,
+  SHADOW_FRAG,
+  SHADOW_REACH,
 } from "./shaders";
 
 /**
@@ -18,14 +21,20 @@ import {
  * light the same way in every browser, on a phone too, and no element on
  * the page needs a backdrop-filter that the browser redraws each frame.
  *
- * Two canvases, two contexts:
+ * Smooth scrolling is what shapes the rest. Browsers scroll by themselves,
+ * ahead of scripts and often at twice their rate (an iPhone scrolls at 120 Hz
+ * and runs scripts at 60). Whatever a script moves to follow the scroll
+ * trembles against the page. So nothing here follows it: background and glass
+ * are one picture on a canvas that lies in the page, longer than the view,
+ * and the browser scrolls it along like any image. What moves in the picture
+ * moves by the clock.
  *
- *  - `backdrop` is fixed to the viewport and shows the background.
- *  - `panes` lies in the page, scrolls with it, and draws the glass under
- *    each `.glass-pane` element. Browsers scroll ahead of scripts; as this
- *    canvas moves with the page by itself, a pane never slides off its text.
- *    It is taller than the viewport and moves along when the view nears its
- *    end. It draws the background again, small, to have something to bend.
+ * There are two such canvases, or sheets. When the view nears the end of the
+ * live one, the other is hidden, laid around the view and drawn, and on the
+ * next frame it shows and is the live one. Moving a sheet on show instead
+ * would flash wherever a browser presents the move and the new picture a
+ * frame apart. The old one stays where it was, and stays shown: a reserve
+ * for a flick back.
  *
  * A page element is glass by having the class; nothing is registered. Each
  * frame reads where the panes are, so hovers, drifts, reveals and layout
@@ -34,11 +43,36 @@ import {
 
 const PANE_CLASS = "glass-pane";
 
-/** Extra canvas above and below the viewport, as a share of its height. */
-const MARGIN = 0.3;
+/**
+ * How far a sheet reaches past the view, above and below, as a share of the
+ * view's height.
+ */
+const MARGIN = { mouse: 0.4, touch: 0.8 } as const;
 
-/** The background moves up by this share of the scroll. */
-const PARALLAX = 0.12;
+/**
+ * A hard flick covers most of a view in the time it takes to lay a sheet.
+ * So the next one is laid while there is still room for this much more of
+ * the scroll, in seconds, and lies further ahead the faster the page moves.
+ */
+const NOTICE = 0.12;
+const LEAD = 0.25;
+
+/**
+ * Each frame repaints the view and this much more on either side, as a
+ * share of its height, and `RUSH` seconds of the scroll on the side it moves
+ * to. What waits further off takes turns, the part above and the part below
+ * once in `TURNS` frames each: too short a wait for the picture to drift
+ * apart, and nearly half the work saved.
+ */
+const EDGE = 0.12;
+const RUSH = 0.06;
+const TURNS = 4;
+
+/** The background trails the page by this share of the scroll. */
+const TRAIL = 0.18;
+
+/** How soon it catches up, per second: it glides to rest after a scroll. */
+const GLIDE = 4;
 
 /**
  * The background's own time, in seconds: where it starts (a moment with a
@@ -66,29 +100,34 @@ const RING_LIFE = 2.4;
 
 /**
  * Drawing resolution, best first: buffer pixels per CSS pixel for the
- * background, for the glass (both also capped by the display's own) and for
- * the copy of the background that the glass bends.
+ * background and for the sheet, which has the glass's edges (both also
+ * capped by the display's own).
  */
 const TIERS = [
-  { field: 1.25, pane: 2, bend: 0.6 },
-  { field: 0.8, pane: 1.5, bend: 0.5 },
-  { field: 0.5, pane: 1, bend: 0.35 },
-  { field: 0.3, pane: 1, bend: 0.25 },
+  { field: 1.25, sheet: 2 },
+  { field: 0.8, sheet: 1.5 },
+  { field: 0.5, sheet: 1 },
+  { field: 0.3, sheet: 1 },
 ] as const;
+
+/** A phone's longer sheets get by with a softer background. */
+const TOUCH_FIELD = 1;
 
 /**
  * Where the processor draws, for want of a GPU, the page needs it too: a
  * softer picture, and fewer frames of it.
  */
-const SOFTWARE = { field: 0.3, pane: 0.6, bend: 0.25 } as const;
-const SOFTWARE_GAP_MS = 45;
+const SOFTWARE = { field: 0.22, sheet: 0.5 } as const;
+const SOFTWARE_GAP_MS = 60;
 
 /** Largest drawing buffers, in pixels: a 4K screen gets a softer picture. */
 const MAX_FIELD_PIXELS = 2_600_000;
-const MAX_PANE_PIXELS = 7_000_000;
+const MAX_SHEET_PIXELS = 7_000_000;
 
 /** Radius of the frost, as a standard deviation in CSS pixels. */
 const FROST = 9;
+/** Buffer pixels per CSS pixel of the frosted copy, against the sharp one. */
+const FROST_SCALE = 0.3;
 
 interface Target {
   tex: WebGLTexture;
@@ -106,14 +145,15 @@ interface Program {
   loc: (name: string) => WebGLUniformLocation | null;
 }
 
-function createContext(canvas: HTMLCanvasElement, alpha: boolean) {
+function createContext(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext("webgl2", {
-    alpha,
+    alpha: false,
     antialias: false,
     depth: false,
     stencil: false,
     premultipliedAlpha: true,
-    preserveDrawingBuffer: false,
+    // Most frames repaint only part of the sheet (see `rowsFor`).
+    preserveDrawingBuffer: true,
     powerPreference: "low-power",
   });
   if (!gl) throw new Error("WebGL 2 is not available");
@@ -173,10 +213,15 @@ function createProgram(
   };
 }
 
-function createTarget(gl: WebGL2RenderingContext): Target {
+/** `mips`: it will be read at lower resolutions too. */
+function createTarget(gl: WebGL2RenderingContext, mips = false): Target {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(
+    gl.TEXTURE_2D,
+    gl.TEXTURE_MIN_FILTER,
+    mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR,
+  );
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
@@ -225,8 +270,55 @@ function isSoftware(gl: WebGL2RenderingContext) {
 }
 
 export interface SceneOptions {
-  backdrop: HTMLCanvasElement;
-  panes: HTMLCanvasElement;
+  /** The box both sheets are placed in, over the whole page. */
+  bed: HTMLElement;
+  sheets: readonly [HTMLCanvasElement, HTMLCanvasElement];
+  /** As large as the view: 100lvh, so a phone's address bar can't resize it. */
+  frame: HTMLElement;
+}
+
+/** Part of a sheet, from one height to another, in px from its top. */
+type Rows = [from: number, to: number];
+
+interface Sheet {
+  canvas: HTMLCanvasElement;
+  gl: WebGL2RenderingContext;
+  field: Program;
+  blur: Program;
+  copy: Program;
+  shadow: Program;
+  pane: Program;
+  /** The background, and its frosted copy with the pass before it. */
+  sharp: Target;
+  half: Target;
+  frost: Target;
+  /** Page y of its top edge. */
+  top: number;
+  /** The `size.version` it was last sized for. */
+  version: number;
+  /** All of it is out of date, not just what the next frame would paint. */
+  stale: boolean;
+}
+
+function createSheet(canvas: HTMLCanvasElement): Sheet {
+  const gl = createContext(canvas);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.enable(gl.SCISSOR_TEST);
+  return {
+    canvas,
+    gl,
+    field: createProgram(gl, FULL_VERT, FIELD_FRAG),
+    blur: createProgram(gl, FULL_VERT, BLUR_FRAG),
+    copy: createProgram(gl, FULL_VERT, COPY_FRAG),
+    shadow: createProgram(gl, PANE_VERT, SHADOW_FRAG),
+    pane: createProgram(gl, PANE_VERT, PANE_FRAG),
+    sharp: createTarget(gl, true),
+    half: createTarget(gl),
+    frost: createTarget(gl),
+    top: 0,
+    version: -1,
+    stale: true,
+  };
 }
 
 /**
@@ -235,154 +327,133 @@ export interface SceneOptions {
  * second, off the main thread if nobody asks for the result), `start` draws
  * the first frame, runs the scene, and returns its undo.
  */
-export function prepareScene({ backdrop, panes: paneCanvas }: SceneOptions): {
+export function prepareScene({ bed, sheets: canvases, frame }: SceneOptions): {
   ready: () => boolean;
   start: () => () => void;
 } {
-  const back = createContext(backdrop, false);
-  const front = createContext(paneCanvas, true);
-
-  const backField = createProgram(back, FULL_VERT, FIELD_FRAG);
-  const frontField = createProgram(front, FULL_VERT, FIELD_FRAG);
-  const blur = createProgram(front, FULL_VERT, BLUR_FRAG);
-  const pane = createProgram(front, PANE_VERT, PANE_FRAG);
-  const programs = [backField, frontField, blur, pane];
+  const sheets = [createSheet(canvases[0]), createSheet(canvases[1])] as const;
+  const programs = sheets.flatMap((s) => [
+    s.field,
+    s.blur,
+    s.copy,
+    s.shadow,
+    s.pane,
+  ]);
   return {
     ready: () => programs.every((p) => p.ready()),
     start: () => {
       for (const p of programs) p.check();
-      return runScene({
-        backdrop,
-        paneCanvas,
-        back,
-        front,
-        backField,
-        frontField,
-        blur,
-        pane,
-      });
+      return runScene(bed, sheets, frame);
     },
   };
 }
 
-function runScene({
-  backdrop,
-  paneCanvas,
-  back,
-  front,
-  backField,
-  frontField,
-  blur,
-  pane,
-}: {
-  backdrop: HTMLCanvasElement;
-  paneCanvas: HTMLCanvasElement;
-  back: WebGL2RenderingContext;
-  front: WebGL2RenderingContext;
-  backField: Program;
-  frontField: Program;
-  blur: Program;
-  pane: Program;
-}): () => void {
+function runScene(
+  bed: HTMLElement,
+  sheets: readonly [Sheet, Sheet],
+  frameBox: HTMLElement,
+): () => void {
   const root = document.documentElement;
-  const sharp = createTarget(front);
-  const frost = createTarget(front);
-  const half = createTarget(front);
-  front.blendFunc(front.ONE, front.ONE_MINUS_SRC_ALPHA);
-
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   /** Asked for by the visitor: glass that lets hardly anything through. */
   const wantSolid = matchMedia(
     "(prefers-reduced-transparency: reduce), (prefers-contrast: more)",
   );
-  /** Still: the background holds a frame. The glass still tracks the page. */
+  const touch = matchMedia("(pointer: coarse)");
+  /** Still: the background holds a frame. */
   const isStill = () =>
     reduceMotion.matches || root.classList.contains("reduce-effects");
 
-  // Live: elements that gain or lose the class are picked up by themselves.
-  const elements = document.getElementsByClassName(
-    PANE_CLASS,
-  ) as HTMLCollectionOf<HTMLElement>;
-
   // --- Size -----------------------------------------------------------
 
-  const software = isSoftware(back);
+  const software = isSoftware(sheets[0].gl);
   let tier = 0;
-  const view = { w: 0, h: 0, dpr: 0, margin: 0, tall: 1 };
-  /** What each canvas shows, to leave out draws that would change nothing. */
-  let shown = "";
-  let shownBack = "";
-  let fieldScale = 1;
-  let paneScale = 1;
-  let bendScale = 1;
+  /** The view, the sheets' height and margins, and the scales, in CSS px. */
+  const size = {
+    version: 0,
+    w: 0,
+    h: 0,
+    dpr: 0,
+    margin: 0,
+    tall: 1,
+    field: 1,
+    sheet: 1,
+  };
 
-  /**
-   * Sizes both canvases for the window and the tier. The caller must draw:
-   * resizing clears them.
-   */
+  /** Works the sizes out anew. Each sheet takes them on when next drawn. */
   const resize = () => {
     const quality = software ? SOFTWARE : TIERS[tier]!;
     const dpr = window.devicePixelRatio || 1;
-    view.w = backdrop.clientWidth || 1;
-    view.h = backdrop.clientHeight || 1;
-    view.dpr = dpr;
-    shownBack = shown = "";
-    view.margin = Math.round(view.h * MARGIN);
-    view.tall = view.h + view.margin * 2;
-
-    fieldScale = Math.min(
+    size.version++;
+    size.w = frameBox.clientWidth || 1;
+    size.h = frameBox.clientHeight || 1;
+    size.dpr = dpr;
+    // Even, so that half of it is a whole pixel (see `placeFor`).
+    size.margin =
+      2 *
+      Math.round((size.h * (touch.matches ? MARGIN.touch : MARGIN.mouse)) / 2);
+    size.tall = size.h + size.margin * 2;
+    const area = size.w * size.tall;
+    size.field = Math.min(
       quality.field,
+      touch.matches ? TOUCH_FIELD : dpr,
       dpr,
-      Math.sqrt(MAX_FIELD_PIXELS / (view.w * view.h)),
+      Math.sqrt(MAX_FIELD_PIXELS / area),
     );
-    const bw = Math.max(1, Math.round(view.w * fieldScale));
-    const bh = Math.max(1, Math.round(view.h * fieldScale));
-    if (backdrop.width !== bw || backdrop.height !== bh) {
-      backdrop.width = bw;
-      backdrop.height = bh;
-    }
-
-    paneScale = Math.min(
-      quality.pane,
+    size.sheet = Math.min(
+      quality.sheet,
       dpr,
-      Math.sqrt(MAX_PANE_PIXELS / (view.w * view.tall)),
+      Math.sqrt(MAX_SHEET_PIXELS / area),
     );
-    const pw = Math.max(1, Math.round(view.w * paneScale));
-    const ph = Math.max(1, Math.round(view.tall * paneScale));
-    if (paneCanvas.width !== pw || paneCanvas.height !== ph) {
-      paneCanvas.width = pw;
-      paneCanvas.height = ph;
-    }
-    paneCanvas.style.height = `${view.tall}px`;
-
-    bendScale = quality.bend;
-    const sw = Math.max(1, Math.round(view.w * bendScale));
-    const sh = Math.max(1, Math.round(view.tall * bendScale));
-    sizeTarget(front, sharp, sw, sh);
-    const fw = Math.max(1, Math.round(sw / 2));
-    const fh = Math.max(1, Math.round(sh / 2));
-    sizeTarget(front, half, fw, fh);
-    sizeTarget(front, frost, fw, fh);
   };
-  // The backdrop is 100lvh, so a phone's address bar doesn't resize it.
   const resized = () =>
-    view.w !== backdrop.clientWidth ||
-    view.h !== backdrop.clientHeight ||
-    view.dpr !== (window.devicePixelRatio || 1);
+    size.w !== frameBox.clientWidth ||
+    size.h !== frameBox.clientHeight ||
+    size.dpr !== (window.devicePixelRatio || 1);
+
+  /** Gives a sheet its buffers. The caller must draw: this clears them. */
+  const fit = (sheet: Sheet) => {
+    if (sheet.version === size.version) return;
+    sheet.version = size.version;
+    sheet.stale = true;
+    const { canvas, gl } = sheet;
+    const px = (css: number, scale: number) =>
+      Math.max(1, Math.round(css * scale));
+    const w = px(size.w, size.sheet);
+    const h = px(size.tall, size.sheet);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    canvas.style.height = `${size.tall}px`;
+    const { field } = size;
+    sizeTarget(gl, sheet.sharp, px(size.w, field), px(size.tall, field));
+    const frost = Math.min(FROST_SCALE, field);
+    for (const target of [sheet.half, sheet.frost])
+      sizeTarget(gl, target, px(size.w, frost), px(size.tall, frost));
+  };
 
   // --- Input ----------------------------------------------------------
 
   /** Viewport px. `on` eases toward `to`, so the light arrives and leaves. */
   const mouse = { x: 0, y: 0, tx: 0, ty: 0, on: 0, to: 0 };
+  /** Page px: a ripple stays where it was made while the page scrolls. */
   const drops: { x: number; y: number; age: number; push: number }[] = [];
   const lastDrop = { x: -1e4, y: -1e4 };
 
+  /** Takes viewport px, as pointer events do. */
   const drip = (x: number, y: number, push: number) => {
     if (isStill()) return;
     if (drops.length >= MAX_DROPS) drops.shift();
-    drops.push({ x, y, age: 0, push });
+    drops.push({ x, y: y + window.scrollY, age: 0, push });
     lastDrop.x = x;
     lastDrop.y = y;
+  };
+  /** Takes the visitor's marks off a picture that is to hold still. */
+  const calm = () => {
+    drops.length = 0;
+    mouse.to = 0;
+    mouse.on = 0;
   };
   const trail = (x: number, y: number) => {
     if (Math.hypot(x - lastDrop.x, y - lastDrop.y) > 110) drip(x, y, 7);
@@ -408,61 +479,15 @@ function runScene({
     if (touch) trail(touch.clientX, touch.clientY);
   };
 
-  // --- Drawing --------------------------------------------------------
+  // --- Panes ----------------------------------------------------------
 
-  let clock = START;
-  /** 0 to 1: how stirred up the background is by scrolling. */
-  let stir = 0;
-  /** Page y of the glass canvas's top edge. */
-  let top = Number.NaN;
-  let lastScroll = window.scrollY;
-
-  const drift = (scroll: number) =>
-    reduceMotion.matches ? 0 : scroll * PARALLAX;
-
-  const dropData = new Float32Array(MAX_DROPS * 4);
-  const packDrops = () => {
-    drops.forEach((d, i) => {
-      const life = d.age / RING_LIFE;
-      dropData[i * 4] = d.x;
-      dropData[i * 4 + 1] = d.y;
-      dropData[i * 4 + 2] = d.age * RING_SPEED;
-      // Swells in over the first instant, then dies away.
-      dropData[i * 4 + 3] =
-        d.push * Math.min(d.age * 8, 1) * (1 - life) * (1 - life);
-    });
-  };
-
-  const drawField = (
-    gl: WebGL2RenderingContext,
-    program: Program,
-    dark: boolean,
-    scroll: number,
-    at: { top: number; height: number; scale: number },
-  ) => {
-    program.use();
-    gl.uniform2f(program.loc("u_res"), view.w, view.h);
-    gl.uniform1f(program.loc("u_t"), clock);
-    gl.uniform1f(program.loc("u_dark"), dark ? 1 : 0);
-    gl.uniform1f(program.loc("u_scale"), at.scale);
-    gl.uniform1f(program.loc("u_scroll"), drift(scroll));
-    gl.uniform1f(program.loc("u_top"), at.top);
-    gl.uniform1f(program.loc("u_height"), at.height);
-    gl.uniform1i(program.loc("u_count"), drops.length);
-    if (drops.length) gl.uniform4fv(program.loc("u_drops"), dropData);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  };
-
-  const drawBlur = (from: Target, to: Target, x: number, y: number) => {
-    front.bindFramebuffer(front.FRAMEBUFFER, to.fbo);
-    front.viewport(0, 0, to.w, to.h);
-    front.bindTexture(front.TEXTURE_2D, from.tex);
-    front.uniform2f(blur.loc("u_out"), to.w, to.h);
-    front.uniform2f(blur.loc("u_step"), x, y);
-    front.drawArrays(front.TRIANGLE_STRIP, 0, 4);
-  };
+  // Live: elements that gain or lose the class are picked up by themselves.
+  const elements = document.getElementsByClassName(
+    PANE_CLASS,
+  ) as HTMLCollectionOf<HTMLElement>;
 
   interface Pane {
+    /** Centre, in page px. */
     x: number;
     y: number;
     w: number;
@@ -476,37 +501,69 @@ function runScene({
     focus: boolean;
   }
 
-  /** The panes on the glass canvas now, in viewport px. */
-  const readPanes = (scroll: number) => {
+  /**
+   * What computed styles say about a pane. Asking for them is the dear part
+   * of a frame, so an opaque pane keeps its answer until something that could
+   * change it happens: a transition, a resize, a class on <html>.
+   */
+  interface Look {
+    epoch: number;
+    radius: number;
+    alpha: number;
+  }
+  const looks = new WeakMap<Element, Look>();
+  let epoch = 0;
+  /** Until when looks may be changing, by the clock of `performance.now`. */
+  let restless = 0;
+
+  const lookAt = (el: HTMLElement, now: number): Look => {
+    const known = looks.get(el);
+    if (known?.epoch === epoch && known.alpha === 1 && now > restless)
+      return known;
+    const style = getComputedStyle(el);
+    // Its own fade (a card's reveal), or its wrapper's (the hero's button).
+    const wrapper = el.parentElement;
+    const look = {
+      epoch,
+      radius: parseFloat(style.borderTopLeftRadius) || 0,
+      alpha:
+        style.visibility === "hidden"
+          ? 0
+          : Number(style.opacity) *
+            (wrapper ? Number(getComputedStyle(wrapper).opacity) : 1),
+    };
+    looks.set(el, look);
+    return look;
+  };
+
+  /** The panes on a sheet. */
+  const readPanes = (sheet: Sheet, scroll: number, now: number) => {
     const list: Pane[] = [];
-    const from = top - scroll;
+    const from = sheet.top - scroll;
     const active = document.activeElement;
     const focused = active?.matches(":focus-visible") ? active : null;
     for (const el of elements) {
       const r = el.getBoundingClientRect();
-      if (r.width < 4 || r.bottom < from || r.top > from + view.tall) continue;
-      const style = getComputedStyle(el);
-      // Its own fade (a card's reveal), or its wrapper's (the hero's button).
-      const wrapper = el.parentElement;
-      const alpha =
-        Number(style.opacity) *
-        (wrapper ? Number(getComputedStyle(wrapper).opacity) : 1);
-      if (alpha <= 0.002 || style.visibility === "hidden") continue;
+      if (r.width < 4 || r.bottom < from - SHADOW_REACH) continue;
+      if (r.top > from + size.tall) continue;
+      const look = lookAt(el, now);
+      if (look.alpha <= 0.002) continue;
       const p: Pane = {
         x: r.left + r.width / 2,
-        y: r.top + r.height / 2,
+        y: r.top + r.height / 2 + scroll,
         w: r.width,
         h: r.height,
         cos: 1,
         sin: 0,
         radius: 0,
-        alpha,
+        alpha: look.alpha,
         small: false,
         focus: focused !== null && el.contains(focused),
       };
       // A turned element (the hero's tiles) reports the box around it.
-      if (el.dataset.turned !== undefined && style.transform !== "none") {
-        const m = new DOMMatrixReadOnly(style.transform);
+      if (el.dataset.turned !== undefined) {
+        const { transform } = getComputedStyle(el);
+        const m = new DOMMatrixReadOnly(transform === "none" ? "" : transform);
         const scale = Math.hypot(m.a, m.b) || 1;
         p.cos = m.a / scale;
         p.sin = m.b / scale;
@@ -514,109 +571,282 @@ function runScene({
         p.h = el.offsetHeight * scale;
       }
       p.small = Math.min(p.w, p.h) < 90;
-      p.radius = Math.min(
-        parseFloat(style.borderTopLeftRadius) || 0,
-        p.w / 2,
-        p.h / 2,
-      );
+      p.radius = Math.min(look.radius, p.w / 2, p.h / 2);
       list.push(p);
     }
     return list;
   };
 
-  let blank = true;
-  const drawPanes = (list: Pane[], dark: boolean, scroll: number) => {
-    if (list.length === 0 && blank) return;
-    const y0 = top - scroll;
-    if (list.length) {
-      front.disable(front.BLEND);
-      front.bindFramebuffer(front.FRAMEBUFFER, sharp.fbo);
-      front.viewport(0, 0, sharp.w, sharp.h);
-      drawField(front, frontField, dark, scroll, {
-        top: y0,
-        height: view.tall,
-        scale: bendScale,
-      });
-      blur.use();
-      front.uniform1i(blur.loc("u_tex"), 0);
-      front.activeTexture(front.TEXTURE0);
-      // The shader's weights are a Gaussian of two steps' deviation.
-      const step = FROST / 2;
-      drawBlur(sharp, half, step / view.w, 0);
-      drawBlur(half, frost, 0, step / view.tall);
+  // --- Drawing --------------------------------------------------------
+
+  let clock = START;
+  /** 0 to 1: how stirred up the background is by scrolling. */
+  let stir = 0;
+  /** How far the background trails the page, in px; it glides toward this. */
+  let lag = window.scrollY * TRAIL;
+  /** What a scroll during a pause adds to that, so it needn't catch up. */
+  let offset = 0;
+  let lastScroll = window.scrollY;
+  /** Scroll speed, px/s, down is positive. */
+  let speed = 0;
+
+  const dropData = new Float32Array(MAX_DROPS * 4);
+
+  /** Sets where to draw: all of a buffer this size, but only `rows` of it. */
+  const aim = (
+    gl: WebGL2RenderingContext,
+    fbo: WebGLFramebuffer | null,
+    w: number,
+    h: number,
+    [from, to]: Rows,
+  ) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, w, h);
+    const bottom = Math.floor(h * (1 - to / size.tall));
+    const top = Math.ceil(h * (1 - from / size.tall));
+    gl.scissor(0, bottom, w, top - bottom);
+  };
+
+  const drawField = (sheet: Sheet, dark: boolean, rows: Rows) => {
+    const { gl, field: program, sharp } = sheet;
+    drops.forEach((d, i) => {
+      const life = d.age / RING_LIFE;
+      dropData[i * 4] = d.x;
+      dropData[i * 4 + 1] = d.y - lag;
+      dropData[i * 4 + 2] = d.age * RING_SPEED;
+      // Swells in over the first instant, then dies away.
+      dropData[i * 4 + 3] =
+        d.push * Math.min(d.age * 8, 1) * (1 - life) * (1 - life);
+    });
+    aim(gl, sharp.fbo, sharp.w, sharp.h, rows);
+    program.use();
+    gl.uniform2f(program.loc("u_res"), size.w, size.h);
+    gl.uniform1f(program.loc("u_t"), clock);
+    gl.uniform1f(program.loc("u_dark"), dark ? 1 : 0);
+    gl.uniform1f(program.loc("u_scale"), size.field);
+    gl.uniform1f(program.loc("u_top"), sheet.top - lag);
+    gl.uniform1f(program.loc("u_height"), size.tall);
+    gl.uniform1i(program.loc("u_count"), drops.length);
+    if (drops.length) gl.uniform4fv(program.loc("u_drops"), dropData);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindTexture(gl.TEXTURE_2D, sharp.tex);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  };
+
+  /** The frosted copy: the shader's weights are a Gaussian of two steps. */
+  const drawFrost = (sheet: Sheet, rows: Rows) => {
+    const { gl, blur, sharp, half, frost } = sheet;
+    const step = FROST / 2;
+    blur.use();
+    gl.uniform1i(blur.loc("u_tex"), 0);
+    const pass = (
+      from: Target,
+      to: Target,
+      x: number,
+      y: number,
+      lod: number,
+    ) => {
+      aim(gl, to.fbo, to.w, to.h, rows);
+      gl.bindTexture(gl.TEXTURE_2D, from.tex);
+      gl.uniform2f(blur.loc("u_out"), to.w, to.h);
+      gl.uniform2f(blur.loc("u_step"), x, y);
+      gl.uniform1f(blur.loc("u_lod"), lod);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+    // From a copy already as coarse as the steps, or fine lines would
+    // shimmer between them.
+    const lod = Math.max(0, Math.log2(sharp.w / half.w));
+    pass(sharp, half, step / size.w, 0, lod);
+    pass(half, frost, 0, step / size.tall, 0);
+  };
+
+  let beat = 0;
+  /** The part of a sheet that this frame paints. */
+  const rowsFor = (sheet: Sheet, scroll: number, all: boolean): Rows => {
+    if (all || sheet.stale) {
+      sheet.stale = false;
+      return [0, size.tall];
     }
+    const turn = beat++ % TURNS;
+    const edge = size.h * EDGE;
+    const rush = speed * RUSH;
+    const top = scroll - sheet.top;
+    return [
+      turn === 0 ? 0 : Math.max(top - edge + Math.min(rush, 0), 0),
+      turn === TURNS / 2
+        ? size.tall
+        : Math.min(top + size.h + edge + Math.max(rush, 0), size.tall),
+    ];
+  };
 
-    front.bindFramebuffer(front.FRAMEBUFFER, null);
-    front.viewport(0, 0, paneCanvas.width, paneCanvas.height);
-    front.clearColor(0, 0, 0, 0);
-    front.clear(front.COLOR_BUFFER_BIT);
-    blank = list.length === 0;
-    if (blank) return;
+  const drawSheet = (
+    sheet: Sheet,
+    list: Pane[],
+    dark: boolean,
+    scroll: number,
+    all: boolean,
+  ) => {
+    fit(sheet);
+    const rows = rowsFor(sheet, scroll, all);
+    const { gl, canvas, copy, shadow, pane } = sheet;
+    gl.disable(gl.BLEND);
+    gl.activeTexture(gl.TEXTURE0);
+    drawField(sheet, dark, rows);
+    if (list.length) drawFrost(sheet, rows);
 
-    front.enable(front.BLEND);
-    pane.use();
-    front.activeTexture(front.TEXTURE1);
-    front.bindTexture(front.TEXTURE_2D, frost.tex);
-    front.activeTexture(front.TEXTURE0);
-    front.bindTexture(front.TEXTURE_2D, sharp.tex);
-    front.uniform1i(pane.loc("u_sharp"), 0);
-    front.uniform1i(pane.loc("u_frost"), 1);
-    front.uniform2f(pane.loc("u_size"), view.w, view.tall);
-    front.uniform1f(pane.loc("u_dark"), dark ? 1 : 0);
-    front.uniform1f(pane.loc("u_px"), 1 / paneScale);
-    front.uniform1f(pane.loc("u_solid"), wantSolid.matches ? 1 : 0);
-    front.uniform1f(
-      pane.loc("u_sun"),
-      reduceMotion.matches ? 0 : Math.sin(scroll / 520) * 0.7,
-    );
-    front.uniform3f(pane.loc("u_mouse"), mouse.x, mouse.y - y0, mouse.on);
+    aim(gl, null, canvas.width, canvas.height, rows);
+    gl.bindTexture(gl.TEXTURE_2D, sheet.sharp.tex);
+    copy.use();
+    gl.uniform1i(copy.loc("u_tex"), 0);
+    gl.uniform2f(copy.loc("u_out"), canvas.width, canvas.height);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (!list.length) return;
+
+    gl.enable(gl.BLEND);
+    shadow.use();
+    gl.uniform2f(shadow.loc("u_size"), size.w, size.tall);
+    gl.uniform2f(shadow.loc("u_rot"), 1, 0);
+    gl.uniform1f(shadow.loc("u_pad"), SHADOW_REACH);
+    gl.uniform1f(shadow.loc("u_dark"), dark ? 1 : 0);
     for (const p of list) {
-      front.uniform4f(pane.loc("u_box"), p.x, p.y - y0, p.w / 2, p.h / 2);
-      front.uniform2f(pane.loc("u_rot"), p.cos, p.sin);
-      front.uniform1f(pane.loc("u_radius"), p.radius);
-      front.uniform1f(pane.loc("u_alpha"), p.alpha);
-      front.uniform1f(pane.loc("u_frosty"), p.small ? 0.55 : 0.84);
-      front.uniform1f(pane.loc("u_focus"), p.focus ? 1 : 0);
-      front.drawArrays(front.TRIANGLE_STRIP, 0, 4);
+      if (p.small) continue;
+      gl.uniform4f(shadow.loc("u_box"), p.x, p.y - sheet.top, p.w / 2, p.h / 2);
+      gl.uniform1f(shadow.loc("u_alpha"), p.alpha);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    pane.use();
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, sheet.frost.tex);
+    gl.uniform1i(pane.loc("u_sharp"), 0);
+    gl.uniform1i(pane.loc("u_frost"), 1);
+    gl.uniform2f(pane.loc("u_size"), size.w, size.tall);
+    gl.uniform1f(pane.loc("u_pad"), 2);
+    gl.uniform1f(pane.loc("u_dark"), dark ? 1 : 0);
+    gl.uniform1f(pane.loc("u_px"), 1 / size.sheet);
+    gl.uniform1f(pane.loc("u_solid"), wantSolid.matches ? 1 : 0);
+    // The light turns as the page scrolls, by the glide, not the scroll.
+    gl.uniform1f(pane.loc("u_sun"), Math.sin(lag / 94) * 0.7);
+    gl.uniform3f(
+      pane.loc("u_mouse"),
+      mouse.x,
+      mouse.y + scroll - sheet.top,
+      mouse.on,
+    );
+    for (const p of list) {
+      gl.uniform4f(pane.loc("u_box"), p.x, p.y - sheet.top, p.w / 2, p.h / 2);
+      gl.uniform2f(pane.loc("u_rot"), p.cos, p.sin);
+      gl.uniform1f(pane.loc("u_radius"), p.radius);
+      gl.uniform1f(pane.loc("u_alpha"), p.alpha);
+      gl.uniform1f(pane.loc("u_frosty"), p.small ? 0.55 : 0.84);
+      gl.uniform1f(pane.loc("u_focus"), p.focus ? 1 : 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
   };
 
-  /** Keeps the glass canvas around the view, ahead of it while scrolling. */
-  const place = (scroll: number) => {
-    const above = scroll - top;
-    if (above > view.margin * 0.4 && above < view.margin * 1.6) return;
-    const lead = Math.sign(scroll - lastScroll) * view.margin * 0.5;
-    top = Math.round(scroll - view.margin + lead);
-    paneCanvas.style.transform = `translate3d(0, ${top}px, 0)`;
+  // --- Sheets ---------------------------------------------------------
+
+  let live = sheets[0];
+  let spare = sheets[1];
+  /** The spare has been laid out and drawn, and shows from the next frame. */
+  let turning = false;
+
+  /** Where a sheet goes for the view at `scroll`, a little over the top. */
+  const placeFor = (scroll: number) => {
+    const reach = size.margin * 0.8;
+    const lead = Math.max(-reach, Math.min(reach, speed * LEAD));
+    return Math.round(Math.max(scroll - size.margin + lead, -size.margin / 2));
+  };
+  const show = (sheet: Sheet, on: boolean) => {
+    sheet.canvas.style.opacity = on ? "1" : "0";
+  };
+  const lay = (sheet: Sheet, scroll: number) => {
+    sheet.top = placeFor(scroll);
+    sheet.stale = true;
+    const y = sheet.top + size.margin;
+    sheet.canvas.style.transform = `translate3d(0, ${y}px, 0)`;
+  };
+  const swap = () => {
+    [live, spare] = [spare, live];
+    show(live, true);
+    live.canvas.style.zIndex = "1";
+    spare.canvas.style.zIndex = "0";
+    turning = false;
+  };
+  const above = (sheet: Sheet, scroll: number) => scroll - sheet.top;
+  const below = (sheet: Sheet, scroll: number) =>
+    sheet.top + size.tall - scroll - size.h;
+  const covers = (sheet: Sheet, scroll: number) =>
+    (above(sheet, scroll) >= 0 || sheet.top <= -size.margin / 2) &&
+    below(sheet, scroll) >= 0;
+  /** Whether it will do for a while yet, at this speed. */
+  const lasts = (sheet: Sheet, scroll: number) => {
+    const { margin } = size;
+    const ahead = Math.max(
+      margin * 0.35,
+      Math.min(Math.abs(speed) * NOTICE, margin * 1.5),
+    );
+    const behind = margin * 0.15;
+    return (
+      sheet.version === size.version &&
+      (above(sheet, scroll) >= (speed < 0 ? ahead : behind) ||
+        sheet.top <= -margin / 2) &&
+      below(sheet, scroll) >= (speed > 0 ? ahead : behind)
+    );
   };
 
+  /** Decides which sheet this frame draws. */
+  const choose = (scroll: number): Sheet => {
+    if (resized()) {
+      // At once, not when a window drag ends: the page has already laid
+      // itself out anew, and the glass has to stay under it.
+      resize();
+      bed.style.top = `${-size.margin}px`;
+      lay(live, scroll);
+      show(live, true);
+      show(spare, false);
+      turning = false;
+      return live;
+    }
+    if (turning && covers(spare, scroll)) {
+      swap();
+      return live;
+    }
+    turning = false;
+    if (lasts(live, scroll)) return live;
+    show(spare, false);
+    lay(spare, scroll);
+    if (covers(live, scroll)) {
+      turning = true;
+      return spare;
+    }
+    // A jump past the end of the sheet: there is nothing to keep showing.
+    swap();
+    return live;
+  };
+
+  /** What the last frame showed, to leave out one that would be the same. */
+  let shown = "";
   /** Draws what could have changed. Says whether that was anything. */
   const draw = (still: boolean) => {
-    // At once, not when a window drag ends: the page has already laid itself
-    // out anew, and the glass has to stay under it.
-    if (resized()) resize();
     const scroll = window.scrollY;
     const dark = root.classList.contains("dark");
-    place(scroll);
-    const list = readPanes(scroll);
+    const sheet = choose(scroll);
+    const list = readPanes(sheet, scroll, performance.now());
     lastScroll = scroll;
     if (still) {
-      const now = JSON.stringify([scroll, top, dark, clock, list]);
+      const now = JSON.stringify([
+        sheets.indexOf(sheet),
+        sheet.top,
+        size.version,
+        dark,
+        clock,
+        list,
+      ]);
       if (now === shown) return false;
       shown = now;
     } else shown = "";
-    packDrops();
-    const backNow = [drift(scroll), dark, clock].join();
-    if (!still || backNow !== shownBack) {
-      back.viewport(0, 0, backdrop.width, backdrop.height);
-      drawField(back, backField, dark, scroll, {
-        top: 0,
-        height: view.h,
-        scale: fieldScale,
-      });
-    }
-    shownBack = backNow;
-    drawPanes(list, dark, scroll);
+    drawSheet(sheet, list, dark, scroll, still);
     return true;
   };
 
@@ -633,24 +863,22 @@ function runScene({
 
   const frame = (now: number) => {
     const still = isStill();
-    raf = still && now > awakeUntil ? 0 : requestAnimationFrame(frame);
+    const rest = still && !turning && now > awakeUntil;
+    raf = rest ? 0 : requestAnimationFrame(frame);
     const gap = last ? now - last : FRAME_MS;
-    // A steady share of the frames on faster displays; every one of them
-    // while the page scrolls, since the glass is passing over the scene.
-    const early = software
-      ? gap < SOFTWARE_GAP_MS
-      : gap < MIN_GAP_MS && window.scrollY === lastScroll;
-    if (last && early) return;
+    if (last && gap < (software ? SOFTWARE_GAP_MS : MIN_GAP_MS)) return;
     last = now;
     const dt = Math.min(gap, 60) / 1000;
+    const { scrollY } = window;
+    speed += ((scrollY - lastScroll) / (gap / 1000) - speed) * 0.6;
     if (still) {
-      drops.length = 0;
-      mouse.to = 0;
-      mouse.on = 0;
+      calm();
+      offset = lag - scrollY * TRAIL;
     } else {
-      const speed = Math.abs(window.scrollY - lastScroll) / dt;
-      stir += (Math.min(speed / 2400, 1) - stir) * (1 - Math.exp(-dt * 3.5));
+      const haste = Math.min(Math.abs(speed) / 2400, 1);
+      stir += (haste - stir) * (1 - Math.exp(-dt * 3.5));
       clock += dt * (SPEED + STIR * stir);
+      lag += (scrollY * TRAIL + offset - lag) * (1 - Math.exp(-dt * GLIDE));
       const ease = 1 - Math.exp(-dt * 11);
       mouse.x += (mouse.tx - mouse.x) * ease;
       mouse.y += (mouse.ty - mouse.y) * ease;
@@ -662,6 +890,7 @@ function runScene({
       const next = pace(gap);
       if (next !== tier) {
         tier = next;
+        // The spare takes it on, out of sight, and then takes over.
         resize();
       }
     }
@@ -671,6 +900,7 @@ function runScene({
   const wake = () => {
     awakeUntil = performance.now() + REST;
     if (raf || document.hidden) return;
+    live.stale = spare.stale = true;
     last = 0;
     drew = false;
     raf = requestAnimationFrame(frame);
@@ -679,13 +909,28 @@ function runScene({
     cancelAnimationFrame(raf);
     raf = 0;
   };
+  /** Something may be changing how panes look. */
+  const stirPanes = () => {
+    restless = performance.now() + REST;
+    wake();
+  };
   const redraw = () => {
-    shown = shownBack = "";
-    draw(isStill());
+    shown = "";
+    epoch++;
+    live.stale = spare.stale = true;
+    // The reserve still has the old theme.
+    if (!turning) show(spare, false);
+    const still = isStill();
+    if (still) calm();
+    draw(still);
     wake();
   };
 
   const onVisibility = () => (document.hidden ? sleep() : wake());
+  const onResize = () => {
+    epoch++;
+    wake();
+  };
   // The class carries the theme and the paused-effects choice. Drawn at
   // once, so a theme sweep's snapshot already has the new colours.
   const classes = new MutationObserver(redraw);
@@ -697,37 +942,29 @@ function runScene({
 
   classes.observe(root, { attributes: true, attributeFilter: ["class"] });
   layout.observe(document.body);
-  document.addEventListener("visibilitychange", onVisibility);
+  const undo = new AbortController();
+  const { signal } = undo;
+  const passive = { passive: true, signal };
+  document.addEventListener("visibilitychange", onVisibility, { signal });
   // Anything on the page that moves glass: a reveal, a lift, the drift.
-  document.addEventListener("transitionrun", wake);
+  document.addEventListener("transitionrun", stirPanes, { signal });
   // The keyboard's focus lights the card that holds it.
-  document.addEventListener("focusin", wake);
-  document.addEventListener("focusout", wake);
-  window.addEventListener("resize", wake);
-  window.addEventListener("scroll", wake, { passive: true });
-  window.addEventListener("pointermove", onPointerMove, { passive: true });
-  window.addEventListener("pointerdown", onPointerDown, { passive: true });
-  window.addEventListener("touchmove", onTouchMove, { passive: true });
-  document.addEventListener("pointerout", onPointerOut, { passive: true });
-  reduceMotion.addEventListener("change", redraw);
-  wantSolid.addEventListener("change", redraw);
+  document.addEventListener("focusin", wake, { signal });
+  document.addEventListener("focusout", wake, { signal });
+  window.addEventListener("resize", onResize, { signal });
+  window.addEventListener("scroll", wake, passive);
+  window.addEventListener("pointermove", onPointerMove, passive);
+  window.addEventListener("pointerdown", onPointerDown, passive);
+  window.addEventListener("touchmove", onTouchMove, passive);
+  document.addEventListener("pointerout", onPointerOut, passive);
+  reduceMotion.addEventListener("change", redraw, { signal });
+  wantSolid.addEventListener("change", redraw, { signal });
 
   return () => {
     sleep();
     classes.disconnect();
     layout.disconnect();
-    document.removeEventListener("visibilitychange", onVisibility);
-    document.removeEventListener("transitionrun", wake);
-    document.removeEventListener("focusin", wake);
-    document.removeEventListener("focusout", wake);
-    window.removeEventListener("resize", wake);
-    window.removeEventListener("scroll", wake);
-    window.removeEventListener("pointermove", onPointerMove);
-    window.removeEventListener("pointerdown", onPointerDown);
-    window.removeEventListener("touchmove", onTouchMove);
-    document.removeEventListener("pointerout", onPointerOut);
-    reduceMotion.removeEventListener("change", redraw);
-    wantSolid.removeEventListener("change", redraw);
+    undo.abort();
     // The contexts go with their canvases. Not loseContext(): in
     // development React starts this twice on the same canvases, and a
     // context that was given up can't be had again.

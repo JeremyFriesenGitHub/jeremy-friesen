@@ -37,7 +37,7 @@ for (const theme of ["dark", "light"]) {
     };
   }, theme);
   await page.goto(url, { waitUntil: "networkidle" });
-  await page.waitForSelector("canvas[data-ready]", { state: "attached" });
+  await page.waitForSelector("[data-ready] canvas", { state: "attached" });
   await page.addStyleTag({
     content: "header, main, footer { visibility: hidden !important }",
   });

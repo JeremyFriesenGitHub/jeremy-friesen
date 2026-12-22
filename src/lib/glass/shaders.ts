@@ -1,9 +1,9 @@
 import { FIELD } from "./field";
 
 /**
- * The scene's three shader programs, shared by both canvases (scene.ts).
- * Positions are CSS pixels with y down, measured from the top left of the
- * viewport, so the same field lines up in both.
+ * The scene's shader programs (scene.ts). Positions are CSS pixels with y
+ * down: from the page's top for the background, which runs on as the page
+ * does, and from the sheet's top for the panes.
  */
 
 /** Most ripples alive at once. */
@@ -26,8 +26,7 @@ uniform vec2 u_res;      // viewport
 uniform float u_t;       // seconds
 uniform float u_dark;    // 1 dark, 0 light
 uniform float u_scale;   // buffer pixels per CSS pixel
-uniform float u_scroll;  // parallax: how far the field has moved up
-uniform float u_top;     // y of the target's top edge in the viewport
+uniform float u_top;     // y of the target's top edge
 uniform float u_height;  // the target's height
 uniform int u_count;
 uniform vec4 u_drops[${MAX_DROPS}]; // x, y, ring radius, push
@@ -56,16 +55,25 @@ out vec4 o_col;
 uniform sampler2D u_tex;
 uniform vec2 u_out;
 uniform vec2 u_step;
+uniform float u_lod;     // how coarse a copy to read
 void main(){
   vec2 uv=gl_FragCoord.xy/u_out;
-  vec3 s=texture(u_tex,uv).rgb*0.2006;
+  vec3 s=textureLod(u_tex,uv,u_lod).rgb*0.2006;
   float w[5]=float[5](0.1770,0.1216,0.0651,0.0271,0.0088);
   for(int i=0;i<5;i++){
     vec2 at=u_step*float(i+1);
-    s+=(texture(u_tex,uv+at).rgb+texture(u_tex,uv-at).rgb)*w[i];
+    s+=(textureLod(u_tex,uv+at,u_lod).rgb+textureLod(u_tex,uv-at,u_lod).rgb)*w[i];
   }
   o_col=vec4(s,1.0);
 }
+`;
+
+/** Puts the background on the sheet. */
+export const COPY_FRAG = `${HEAD}
+out vec4 o_col;
+uniform sampler2D u_tex;
+uniform vec2 u_out;
+void main(){o_col=vec4(textureLod(u_tex,gl_FragCoord.xy/u_out,0.0).rgb,1.0);}
 `;
 
 /** One pane: a quad a little larger than the element, turned with it. */
@@ -74,13 +82,40 @@ layout(location=0) in vec2 a_pos;
 uniform vec4 u_box;   // centre x, y, half width, half height (canvas px)
 uniform vec2 u_rot;   // cos, sin
 uniform vec2 u_size;  // the canvas
+uniform float u_pad;  // how much larger
 out vec2 v_local;
 out vec2 v_px;
 void main(){
-  v_local=(a_pos*2.0-1.0)*(u_box.zw+2.0);
+  v_local=(a_pos*2.0-1.0)*(u_box.zw+u_pad);
   v_px=u_box.xy+vec2(v_local.x*u_rot.x-v_local.y*u_rot.y,v_local.x*u_rot.y+v_local.y*u_rot.x);
   vec2 n=v_px/u_size*2.0-1.0;
   gl_Position=vec4(n.x,-n.y,0.0,1.0);
+}
+`;
+
+/** How far a card's shadow is drawn past the card, in CSS px. */
+export const SHADOW_REACH = 100;
+
+/**
+ * A card's drop shadow, the CSS one of globals.css (0 28px 64px -28px): a
+ * blurred box is a product of two soft steps. Drawn here because a page of
+ * wide blurred shadows is slow for a phone to paint as it scrolls.
+ */
+export const SHADOW_FRAG = `${HEAD}
+in vec2 v_local;
+in vec2 v_px;
+out vec4 o_col;
+uniform vec4 u_box;
+uniform float u_alpha;
+uniform float u_dark;
+// The integral of a Gaussian of deviation 1, near enough for a shadow.
+vec2 soft(vec2 x){return 1.0/(1.0+exp(-1.7*x));}
+void main(){
+  vec2 p=v_local-vec2(0.0,28.0),hs=max(u_box.zw-28.0,0.0);
+  vec2 s=soft((p+hs)/32.0)-soft((p-hs)/32.0);
+  float a=s.x*s.y*u_alpha*(u_dark>0.5?0.6:0.34);
+  vec3 col=u_dark>0.5?vec3(0.0):vec3(0.094,0.173,0.431);
+  o_col=vec4(col*a,a);
 }
 `;
 

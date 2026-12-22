@@ -17,6 +17,8 @@ export async function worstContrast(
   await el.evaluate((e) =>
     e.scrollIntoView({ block: "center", behavior: "instant" }),
   );
+  // It slides into place once it is in view, however soon that is noticed.
+  await page.waitForFunction((e) => !e.closest('[data-reveal="pending"]'), el);
   await page.waitForTimeout(150);
 
   const runs = await el.evaluate((e) => {
