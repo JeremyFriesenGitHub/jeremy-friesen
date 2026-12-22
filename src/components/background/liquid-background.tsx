@@ -48,8 +48,14 @@ export function LiquidBackground() {
         console.warn("The WebGL glass is off:", error);
         return;
       }
-      root.classList.add(CLASS);
       bed.dataset.ready = "";
+      // The CSS glass stays until the scene has faded in under it, or the
+      // copy would lie bare for a moment.
+      const running = stop;
+      const fades = bed.getAnimations().map((fade) => fade.finished);
+      void Promise.allSettled(fades).then(() => {
+        if (stop === running) root.classList.add(CLASS);
+      });
     };
     const begin = () => {
       end();

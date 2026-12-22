@@ -354,6 +354,27 @@ async function pixelLine(
   }, png);
 }
 
+test("the CSS glass stays until the drawn glass has faded in", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    // Watched from the document: <html> itself isn't there yet.
+    new MutationObserver((_, observer) => {
+      const root = document.documentElement;
+      if (!root?.classList.contains("gl-glass")) return;
+      observer.disconnect();
+      const bed = document.querySelector("[data-ready]");
+      root.dataset.bed = bed ? getComputedStyle(bed).opacity : "gone";
+    }).observe(document, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+  });
+  await openHome(page, "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-bed", "1");
+});
+
 test("cards are panes drawn in WebGL, which stay under their card as the page scrolls", async ({
   page,
 }) => {

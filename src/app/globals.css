@@ -712,6 +712,17 @@
 html.gl-glass .glass-card::before {
   display: none;
 }
+/* A mouse lifts the card, and then its shadow deepens. */
+@media (hover: hover) {
+  html.gl-glass .glass-follow::before {
+    display: block;
+    opacity: 0;
+    transition: opacity 0.3s ease-out;
+  }
+  html.gl-glass .glass-follow:hover::before {
+    opacity: 0.45;
+  }
+}
 html.gl-glass .glass-pane {
   background: none;
   border-color: transparent;

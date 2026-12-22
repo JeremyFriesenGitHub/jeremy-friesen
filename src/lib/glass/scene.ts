@@ -388,9 +388,10 @@ function runScene(
     size.w = frameBox.clientWidth || 1;
     size.h = frameBox.clientHeight || 1;
     size.dpr = dpr;
-    size.margin = Math.round(
-      size.h * (touch.matches ? MARGIN.touch : MARGIN.mouse),
-    );
+    // Even, so that half of it is a whole pixel (see `placeFor`).
+    size.margin =
+      2 *
+      Math.round((size.h * (touch.matches ? MARGIN.touch : MARGIN.mouse)) / 2);
     size.tall = size.h + size.margin * 2;
     const area = size.w * size.tall;
     size.field = Math.min(
@@ -447,6 +448,12 @@ function runScene(
     drops.push({ x, y: y + window.scrollY, age: 0, push });
     lastDrop.x = x;
     lastDrop.y = y;
+  };
+  /** Takes the visitor's marks off a picture that is to hold still. */
+  const calm = () => {
+    drops.length = 0;
+    mouse.to = 0;
+    mouse.on = 0;
   };
   const trail = (x: number, y: number) => {
     if (Math.hypot(x - lastDrop.x, y - lastDrop.y) > 110) drip(x, y, 7);
@@ -577,6 +584,8 @@ function runScene(
   let stir = 0;
   /** How far the background trails the page, in px; it glides toward this. */
   let lag = window.scrollY * TRAIL;
+  /** What a scroll during a pause adds to that, so it needn't catch up. */
+  let offset = 0;
   let lastScroll = window.scrollY;
   /** Scroll speed, px/s, down is positive. */
   let speed = 0;
@@ -863,14 +872,13 @@ function runScene(
     const { scrollY } = window;
     speed += ((scrollY - lastScroll) / (gap / 1000) - speed) * 0.6;
     if (still) {
-      drops.length = 0;
-      mouse.to = 0;
-      mouse.on = 0;
+      calm();
+      offset = lag - scrollY * TRAIL;
     } else {
       const haste = Math.min(Math.abs(speed) / 2400, 1);
       stir += (haste - stir) * (1 - Math.exp(-dt * 3.5));
       clock += dt * (SPEED + STIR * stir);
-      lag += (scrollY * TRAIL - lag) * (1 - Math.exp(-dt * GLIDE));
+      lag += (scrollY * TRAIL + offset - lag) * (1 - Math.exp(-dt * GLIDE));
       const ease = 1 - Math.exp(-dt * 11);
       mouse.x += (mouse.tx - mouse.x) * ease;
       mouse.y += (mouse.ty - mouse.y) * ease;
@@ -912,7 +920,9 @@ function runScene(
     live.stale = spare.stale = true;
     // The reserve still has the old theme.
     if (!turning) show(spare, false);
-    draw(isStill());
+    const still = isStill();
+    if (still) calm();
+    draw(still);
     wake();
   };
 
