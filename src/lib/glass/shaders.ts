@@ -19,20 +19,22 @@ layout(location=0) in vec2 a_pos;
 void main(){gl_Position=vec4(a_pos*2.0-1.0,0.0,1.0);}
 `;
 
-/** Draws the background, pushed about by the ripples. */
-export const FIELD_FRAG = `${HEAD}
+const BACKDROP = `${HEAD}
 out vec4 o_col;
 uniform vec2 u_res;      // viewport
 uniform float u_t;       // seconds
 uniform float u_dark;    // 1 dark, 0 light
 uniform float u_scale;   // buffer pixels per CSS pixel
 uniform float u_top;     // y of the target's top edge
-uniform float u_height;  // the target's height
+uniform vec2 u_size;     // the target, in CSS pixels
+uniform vec2 u_out;      // and in its own
 uniform int u_count;
 uniform vec4 u_drops[${MAX_DROPS}]; // x, y, ring radius, push
 ${FIELD}
-void main(){
-  vec2 px=vec2(gl_FragCoord.x/u_scale,u_top+u_height-gl_FragCoord.y/u_scale);
+// The background at a pixel of the target, pushed about by the ripples.
+vec3 backdrop(out float edge){
+  vec2 px=gl_FragCoord.xy/u_out*u_size;
+  px.y=u_top+u_size.y-px.y;
   vec2 push=vec2(0.0);
   for(int i=0;i<${MAX_DROPS};i++){
     if(i>=u_count)break;
@@ -42,10 +44,43 @@ void main(){
     float x=(r-d.z)/44.0;
     push+=v/r*sin(x*2.2)*exp(-x*x)*d.w;
   }
-  vec3 col=field(px+push);
-  // Under one 8-bit step of dither hides banding in the slow gradients.
-  float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
-  o_col=vec4(col+(n-0.5)/255.0,1.0);
+  return field(px+push,edge);
+}
+// Under one 8-bit step of dither hides banding in the slow gradients.
+vec3 dither(){
+  return vec3((fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))))-0.5)/255.0);
+}
+const float FAR=16.0;    // edges further off than this all count the same
+`;
+
+/** The background drawn small, with the distance to its nearest edge. */
+export const FIELD_FRAG = `${BACKDROP}
+void main(){
+  float edge;
+  vec3 col=backdrop(edge);
+  o_col=vec4(col+dither(),edge/FAR);
+}
+`;
+
+/**
+ * The background at full size. The silk is soft but for the edges of its
+ * folds, so the small picture will do for most of it, enlarged with a cubic
+ * B-spline (four reads, each between two pixels), which leaves no trace of
+ * its grid. Only the pixels near an edge, one in five or six, are worked out
+ * anew: as crisp as drawing it all, for a fraction of the work.
+ */
+export const REFINE_FRAG = `${BACKDROP}
+uniform sampler2D u_tex;
+uniform float u_near;    // how near an edge is, in CSS pixels
+void main(){
+  vec4 c=textureLod(u_tex,gl_FragCoord.xy/u_out,0.0);
+  float exact=1.0-smoothstep(0.75*u_near,u_near,c.a*FAR);
+  vec3 col=c.rgb;
+  if(exact>0.0){
+    float edge;
+    col=mix(col,backdrop(edge),exact);
+  }
+  o_col=vec4(col+dither(),1.0);
 }
 `;
 
@@ -67,26 +102,12 @@ void main(){
 }
 `;
 
-/**
- * Puts the background on the sheet. It is drawn a few times smaller, and
- * enlarged with a cubic B-spline (four reads, each between two pixels), which
- * leaves no trace of the small picture's grid. A grain of noise below what
- * can be seen keeps its dark blues from showing in steps.
- */
+/** Puts the background on the sheet. */
 export const COPY_FRAG = `${HEAD}
 out vec4 o_col;
 uniform sampler2D u_tex;
 uniform vec2 u_out;
-void main(){
-  vec2 s=vec2(textureSize(u_tex,0)),p=gl_FragCoord.xy/u_out*s-0.5;
-  vec2 f=fract(p),i=p-f+0.5,f2=f*f,f3=f2*f,e=1.0-f;
-  vec2 w0=e*e*e/6.0,w1=(4.0-6.0*f2+3.0*f3)/6.0,w3=f3/6.0,g0=w0+w1,g1=1.0-g0;
-  vec2 a=(i-1.0+w1/g0)/s,b=(i+1.0+w3/g1)/s;
-  vec3 c=(textureLod(u_tex,a,0.0).rgb*g0.x+textureLod(u_tex,vec2(b.x,a.y),0.0).rgb*g1.x)*g0.y
-        +(textureLod(u_tex,vec2(a.x,b.y),0.0).rgb*g0.x+textureLod(u_tex,b,0.0).rgb*g1.x)*g1.y;
-  float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));
-  o_col=vec4(c+(n-0.5)/255.0,1.0);
-}
+void main(){o_col=vec4(textureLod(u_tex,gl_FragCoord.xy/u_out,0.0).rgb,1.0);}
 `;
 
 /** One pane: a quad a little larger than the element, turned with it. */

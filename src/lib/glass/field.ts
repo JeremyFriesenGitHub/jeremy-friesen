@@ -9,6 +9,9 @@
  * slope is known exactly, edge distances come out in CSS pixels, and the
  * antialiasing needs no screen-space derivatives.
  *
+ * `edge` is how far the nearest crisp edge is, in CSS pixels. Away from them
+ * all is soft and can be drawn small (see REFINE_FRAG).
+ *
  * Copy sits straight on it, so its brightness is bounded. The smoke tests
  * measure the text. After changing it, run `npm run still`.
  *
@@ -24,7 +27,8 @@ vec3 ramp(float v,vec3 a,vec3 b,vec3 c,vec3 d){
   return mix(mix(mix(a,b,smoothstep(-0.04,0.44,v)),c,smoothstep(0.20,0.76,v)),d,smoothstep(0.60,1.08,v));
 }
 
-vec3 field(vec2 px){
+vec3 field(vec2 px,out float edge){
+  edge=1e3;
   bool dark=u_dark>0.5;
   float t=u_t;
   float size=clamp(min(u_res.x,u_res.y)/900.0,0.62,1.35);
@@ -71,6 +75,7 @@ vec3 field(vec2 px){
     vec2 g=gy-dot(amp*freq,cos(th))*gx;
     float slope=length(g);
     float dp=d*unit/slope;             // the same in CSS px
+    edge=min(edge,abs(dp));
     if(dp<-110.0*size)continue;
     float cover=clamp(dp*u_scale+0.5,0.0,1.0);
 
@@ -90,11 +95,14 @@ vec3 field(vec2 px){
       float e=d-0.58-0.24*sin(pa);
       float m=floor(e/PLEAT);
       e-=m*PLEAT;
-      float edge=clamp(e*unit/length(g-0.24*0.83*cos(pa)*gx)*u_scale,0.0,1.0);
+      float fold=unit/length(g-0.24*0.83*cos(pa)*gx);
+      if(m>-0.5)edge=min(edge,e*fold);
+      if(m>-1.5)edge=min(edge,(PLEAT-e)*fold);
+      float crisp=clamp(e*fold*u_scale,0.0,1.0);
       float phase=x*0.47+h.z-t*0.05+m*2.1;
       vec2 open=0.30+0.70*smoothstep(-0.5,0.8,sin(phase+vec2(0.0,2.1)));
       e/=PLEAT;
-      float pleat=(m<0.0?0.0:open.x*mix(-0.45,sq(1.0-e),edge))-(m<-1.0?0.0:0.45*open.y*sq(sq(e)));
+      float pleat=(m<0.0?0.0:open.x*mix(-0.45,sq(1.0-e),crisp))-(m<-1.0?0.0:0.45*open.y*sq(sq(e)));
 
       // The crest's roll: its width and its sheen breathe along the sheet.
       float roll=0.5+0.5*sin(x*0.9+h.y+t*0.11);
