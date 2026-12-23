@@ -49,6 +49,7 @@ export function Experience() {
                   logo={exp.logo}
                   fallbackIcon="maple-leaf"
                   size={40}
+                  bare
                   className="rounded-full bg-transparent shadow-none sm:rounded-xl"
                 />
               </span>

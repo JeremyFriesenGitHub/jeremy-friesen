@@ -14,6 +14,8 @@ type OrgLogoProps = {
   /** Overrides the initials, e.g. "RCMP". */
   abbr?: string;
   size?: number;
+  /** Lies on glass of its own already, so the tile isn't another pane. */
+  bare?: boolean;
   className?: string;
 };
 
@@ -45,6 +47,7 @@ export function OrgLogo({
   fallbackIcon,
   abbr,
   size = 48,
+  bare = false,
   className,
 }: OrgLogoProps) {
   const style = { width: size, height: size };
@@ -54,6 +57,7 @@ export function OrgLogo({
       <span
         className={cn(
           "relative flex shrink-0 overflow-hidden rounded-xl ghost-tile",
+          !bare && "glass-pane",
           className,
         )}
         style={style}
@@ -81,6 +85,7 @@ export function OrgLogo({
       aria-hidden="true"
       className={cn(
         "flex shrink-0 items-center justify-center rounded-xl ghost-tile font-mono text-xs font-semibold tracking-tight lit:bg-(--item-accent)/14 lit:text-(--item-ink)",
+        !bare && "glass-pane",
         className,
       )}
       style={style}

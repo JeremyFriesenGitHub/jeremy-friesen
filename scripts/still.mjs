@@ -24,6 +24,7 @@ const browser = await chromium.launch({
 for (const theme of ["dark", "light"]) {
   const page = await browser.newPage({
     viewport: { width: 1600, height: 1000 },
+    deviceScaleFactor: 2,
   });
   await page.addInitScript((theme) => {
     localStorage.setItem("theme", theme);
@@ -44,7 +45,7 @@ for (const theme of ["dark", "light"]) {
   await page.waitForTimeout(1500);
   const png = await page.screenshot({ type: "png" });
   const { size } = await sharp(png)
-    .webp({ quality: 72, effort: 6 })
+    .webp({ quality: 82, effort: 6 })
     .toFile(`${out}${theme}.webp`);
   console.log(`${theme}.webp ${(size / 1024).toFixed(0)} KB`);
   await page.close();

@@ -76,7 +76,7 @@ function Webring({ className }: { className?: string }) {
     <nav
       aria-label="613 Webring"
       className={cn(
-        "inline-flex items-center gap-0.5 rounded-full p-1 glass-pill",
+        "glass-pane inline-flex items-center gap-0.5 rounded-full p-1 glass-pill",
         className,
       )}
     >
@@ -165,7 +165,7 @@ export function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={label}
-                  className="inline-flex size-10 items-center justify-center rounded-full text-foreground/80 glass-pill transition-[translate,color] hover:-translate-y-0.5 hover:text-foreground"
+                  className="glass-pane inline-flex size-10 items-center justify-center rounded-full text-foreground/80 glass-pill transition-[translate,color] hover:-translate-y-0.5 hover:text-foreground"
                 >
                   <Icon name={icon} size={17} />
                 </a>

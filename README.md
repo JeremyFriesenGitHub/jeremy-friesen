@@ -58,9 +58,9 @@ All copy and links live in `src/data/`:
   first paint, and the toggle uses the View Transitions API where available.
 - **Glass:** give an element the `glass-pane` class and the scene draws a slab of glass
   under it: rounded edges that bend and split the background, a frosted face, and a
-  rim that catches the light. It works in every browser with WebGL 2, Safari and
-  phones included. Without it the element keeps its CSS look (`.glass` and friends in
-  `globals.css`). The face is held to a brightness that text stays readable on
+  rim that catches the light. Small panes on a card (chips, logo tiles) are clear beads
+  of it. It works in every browser with WebGL 2, Safari and phones included. Without it
+  the element keeps its CSS look (`.glass` and friends in `globals.css`). The face is held to a brightness that text stays readable on
   (`KNEE`/`ROOM` and `FLOOR` in `src/lib/glass/shaders.ts`), which is tuned together
   with the accent text colour (`--item-ink`). Change one and re-measure. The navbar
   uses `backdrop-filter` instead, because page content passes under it.
@@ -68,10 +68,12 @@ All copy and links live in `src/data/`:
   `src/lib/glass/scene.ts` runs it. Background and glass are one picture on a canvas
   that lies in the page and is longer than the view, so the browser scrolls it like an
   image and nothing trembles on a phone. A second canvas takes over, already drawn,
-  before the first runs out. The background is drawn small, and only its crisp edges at
-  full size, 30 times a second, and next to nothing while a phone scrolls. The scene
-  lowers its resolution when frames run late, and holds still if that isn't enough,
-  without a GPU, for reduced motion or the pause button. It stops when the tab is hidden.
+  before the first runs out. The picture is always as fine as the screen: its soft parts
+  are drawn small and enlarged, and everything near a crisp edge at full size. It moves
+  60 times a second, 30 while the page scrolls, and holds while a phone is flicked along.
+  When frames run late it is drawn less often, never softer, and holds still if that isn't
+  enough, without a GPU, for reduced motion or the pause button. It stops when the tab is
+  hidden.
 - **Icons:** the sections draw their icons from one SVG sprite, served at
   `/icons.svg` by `src/app/icons.svg/route.ts` and placed with `<use>` by
   `components/ui/icon.tsx`. Add an icon to `src/lib/icons.ts` (it is still

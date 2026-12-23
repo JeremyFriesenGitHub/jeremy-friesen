@@ -1,5 +1,6 @@
 import { createPace, RECHECK_MS } from "./pace";
 import {
+  BEAD_REACH,
   BLUR_FRAG,
   COPY_FRAG,
   REFINE_FRAG,
@@ -37,10 +38,12 @@ import {
  * frame apart. The old one stays where it was, and stays shown: a reserve
  * for a flick back.
  *
- * Drawing also has to leave the GPU to the browser, whose scrolling waits
- * behind it without any script noticing. So the background is drawn small but
- * for its crisp edges, the whole at 30 frames a second, and a phone that is
- * being scrolled gets next to nothing drawn.
+ * The picture is as fine as the screen, always. What gives way when a device
+ * can't keep up is how often it is drawn (see `PACES`), as drawing also has
+ * to leave the GPU to the browser, whose scrolling waits behind it without
+ * any script noticing. For the same reason the soft part of the background,
+ * which is most of it, is drawn small and enlarged (REFINE_FRAG), and a phone
+ * that is being flicked along gets next to nothing drawn.
  *
  * A page element is glass by having the class; nothing is registered. Each
  * frame reads where the panes are, so hovers, drifts, reveals and layout
@@ -55,16 +58,19 @@ const STILL_CLASS = "still-scene";
 
 /**
  * How far a sheet reaches past the view, above and below, as a share of the
- * view's height.
+ * view's height. A very large screen, whose sheets would outgrow
+ * `MAX_SHEET_PIXELS`, gives up reach before sharpness, down to `least`.
  */
-const MARGIN = { mouse: 0.4, touch: 0.8 } as const;
+const MARGIN = { mouse: 0.4, touch: 0.8, least: 0.12 } as const;
 
 /**
  * A hard flick covers most of a view in the time it takes to lay a sheet.
- * So the next one is laid while there is still room for this much more of
- * the scroll, in seconds, and lies further ahead the faster the page moves.
+ * So the next one is laid while there is still room for the scroll of the
+ * frames it takes and this much more, in seconds, and lies further ahead the
+ * faster the page moves. It is drawn in one go if less than `SPARE` is left.
  */
-const NOTICE = 0.12;
+const NOTICE = 0.1;
+const SPARE = 0.06;
 const LEAD = 0.25;
 
 /**
@@ -80,10 +86,10 @@ const TURNS = 4;
 
 /**
  * A whole sheet is a lot at once. In a scene that holds still, as while a
- * phone scrolls, the next one is drawn in this many steps, a frame each: the
- * small background, the full-size one in two halves, and so the glass.
+ * phone scrolls, the next one is drawn in steps, a frame each: the small
+ * background, the full-size one in this many bands, and so the glass.
  */
-const STEPS = 5;
+const BANDS = { gpu: 2, software: 5 } as const;
 
 /**
  * The background's own time, in seconds: where it starts (a moment with a
@@ -96,17 +102,20 @@ const SPEED = 1.3;
 const REST = 1200;
 
 /**
- * Frames closer together than this are skipped: the picture moves about 30
- * times a second, which slow silk doesn't show, and the browser has the time
- * in between to itself.
+ * The shortest wait between two frames, in ms: about 60 a second, or half of
+ * that. While the page scrolls, which needs the GPU itself and hides the
+ * difference, each wait is twice as long. Glass that moves, as under the
+ * mouse, is drawn at the full rate all the same, or it would trail its label.
  */
-const MIN_GAP_MS = 24;
+const FULL_GAP_MS = 10.5;
+const HALF_GAP_MS = 24;
 
 /**
- * Except where glass is on the move, as under the mouse: it is drawn in
- * between as well, or it would trail its own label.
+ * Above this speed, in views per second, the background of a phone holds
+ * still while the page scrolls: nobody can see it flow then, and the whole
+ * GPU goes to the scroll.
  */
-const GLASS_GAP_MS = 10.5;
+const FLING = 0.8;
 
 /** A page is still being scrolled this long after its last scroll event. */
 const SCROLL_MS = 140;
@@ -116,18 +125,21 @@ const RING_SPEED = 230;
 const RING_LIFE = 2.4;
 
 /**
- * Drawing resolution, best first: buffer pixels per CSS pixel for the small
- * background and for the sheet, whose limit on a phone, with its fine screen
- * and small view, is another. Past the last one the picture holds still.
+ * The picture is always as fine as the screen, buffer pixel for screen pixel.
+ * A device that can't keep up gets fewer frames, never a softer picture:
+ * these are the waits between two frames of the background, best first. Past
+ * the last one it holds still.
  */
-const TIERS = [
-  { field: 0.33, mouse: 1.5, touch: 2 },
-  { field: 0.33, mouse: 1, touch: 1.25 },
-] as const;
+const PACES = [FULL_GAP_MS, HALF_GAP_MS] as const;
 
-/** Largest drawing buffers, in pixels: a 4K screen gets a softer picture. */
-const MAX_FIELD_PIXELS = 700_000;
-const MAX_SHEET_PIXELS = 9_000_000;
+/** Resolution of the small background, in buffer pixels per CSS pixel. */
+const FIELD_SCALE = 0.4;
+
+/**
+ * Largest drawing buffers, in pixels. The first is what Safari allows a
+ * canvas; a phone's memory holds two sheets of the second.
+ */
+const MAX_SHEET_PIXELS = { mouse: 16_700_000, touch: 10_000_000 } as const;
 
 /**
  * The small background is good up to this many of its pixels from an edge;
@@ -315,7 +327,7 @@ interface Sheet {
   /** The `size.version` it was last sized for. */
   version: number;
   /**
-   * How many of the `STEPS` to a whole new picture are done. At 0 all of it
+   * How many of the steps to a whole new picture are done. At 0 all of it
    * is out of date, not just what the next frame would paint.
    */
   step: number;
@@ -387,7 +399,11 @@ function runScene(
   );
   const touch = matchMedia("(pointer: coarse)");
   const software = isSoftware(sheets[0].gl);
-  let tier: number = software ? TIERS.length : 0;
+  const longest = sheets[0].gl.getParameter(
+    sheets[0].gl.MAX_TEXTURE_SIZE,
+  ) as number;
+  /** Where in `PACES` the background is, or past it. */
+  let tier: number = software ? PACES.length : 0;
   /** The visitor wants no motion. */
   const paused = () =>
     reduceMotion.matches || root.classList.contains("reduce-effects");
@@ -395,15 +411,20 @@ function runScene(
    * The background holds a frame: for such a visitor, and where the processor
    * draws for want of a GPU, or the GPU can't keep up. Smoothness first.
    */
-  const isStill = () => tier === TIERS.length || paused();
+  const isStill = () => tier === PACES.length || paused();
 
   // --- Size -----------------------------------------------------------
 
-  /** The view, the sheets' height and margins, and the scales, in CSS px. */
+  /**
+   * The view, the sheets' width, height and margins, and the scales, in CSS
+   * px. A sheet covers whole pixels of the screen, which at a zoom like 125%
+   * are not whole CSS ones, or the browser would have to resample it.
+   */
   const size = {
     version: 0,
     w: 0,
     h: 0,
+    wide: 1,
     dpr: 0,
     margin: 0,
     tall: 1,
@@ -413,29 +434,30 @@ function runScene(
 
   /** Works the sizes out anew. Each sheet takes them on when next drawn. */
   const resize = () => {
-    // A still picture is drawn once in a while, and can be the best.
-    const quality = TIERS[tier % TIERS.length]!;
     const dpr = window.devicePixelRatio || 1;
     size.version++;
     size.w = frameBox.clientWidth || 1;
     size.h = frameBox.clientHeight || 1;
     size.dpr = dpr;
-    // Even, so that half of it is a whole pixel (see `placeFor`).
-    size.margin =
-      2 *
-      Math.round((size.h * (touch.matches ? MARGIN.touch : MARGIN.mouse)) / 2);
-    size.tall = size.h + size.margin * 2;
-    const area = size.w * size.tall;
-    size.field = Math.min(
-      quality.field,
+    const kind = touch.matches ? "touch" : "mouse";
+    const most = MAX_SHEET_PIXELS[kind];
+    const least = size.h * (1 + 2 * MARGIN.least);
+    const scale = Math.min(
       dpr,
-      Math.sqrt(MAX_FIELD_PIXELS / area),
+      Math.sqrt(most / (size.w * least)),
+      longest / Math.max(size.w, least),
     );
-    size.sheet = Math.min(
-      software ? 1 : touch.matches ? quality.touch : quality.mouse,
-      dpr,
-      Math.sqrt(MAX_SHEET_PIXELS / area),
+    const tall = Math.min(
+      size.h * (1 + 2 * MARGIN[kind]),
+      most / (size.w * scale * scale),
+      longest / scale,
     );
+    // Even, so that half of it is whole pixels too (see `placeFor`).
+    size.margin = (2 * Math.floor(((tall - size.h) * dpr) / 4)) / dpr;
+    size.wide = Math.ceil(size.w * scale - 0.01) / scale;
+    size.tall = Math.ceil((size.h + size.margin * 2) * scale - 0.01) / scale;
+    size.field = Math.min(FIELD_SCALE, dpr);
+    size.sheet = scale;
   };
   const resized = () =>
     size.w !== frameBox.clientWidth ||
@@ -450,19 +472,20 @@ function runScene(
     const { canvas, gl } = sheet;
     const px = (css: number, scale: number) =>
       Math.max(1, Math.round(css * scale));
-    const w = px(size.w, size.sheet);
+    const w = px(size.wide, size.sheet);
     const h = px(size.tall, size.sheet);
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
     }
+    canvas.style.width = `${size.wide}px`;
     canvas.style.height = `${size.tall}px`;
     const { field } = size;
-    sizeTarget(gl, sheet.soft, px(size.w, field), px(size.tall, field));
+    sizeTarget(gl, sheet.soft, px(size.wide, field), px(size.tall, field));
     sizeTarget(gl, sheet.sharp, w, h);
     const frost = Math.min(FROST_SCALE, field);
     for (const target of [sheet.half, sheet.frost])
-      sizeTarget(gl, target, px(size.w, frost), px(size.tall, frost));
+      sizeTarget(gl, target, px(size.wide, frost), px(size.tall, frost));
   };
 
   // --- Input ----------------------------------------------------------
@@ -531,6 +554,8 @@ function runScene(
     radius: number;
     alpha: number;
     small: boolean;
+    /** Carries no copy, only a mark. */
+    clear: boolean;
     /** Holds the keyboard's focus. */
     focus: boolean;
   }
@@ -556,8 +581,10 @@ function runScene(
     if (known?.epoch === epoch && known.alpha === 1 && now > restless)
       return known;
     const style = getComputedStyle(el);
-    // Its own fade (a card's reveal), or its wrapper's (the hero's button).
+    // Its own fade (a card's reveal), its wrapper's (the hero's button), and
+    // for a bead of glass on a card, the card's.
     const wrapper = el.parentElement;
+    const host = wrapper?.closest<HTMLElement>(PANES);
     const look = {
       epoch,
       radius: parseFloat(style.borderTopLeftRadius) || 0,
@@ -565,7 +592,11 @@ function runScene(
         style.visibility === "hidden"
           ? 0
           : Number(style.opacity) *
-            (wrapper ? Number(getComputedStyle(wrapper).opacity) : 1),
+            (host
+              ? lookAt(host, now).alpha
+              : wrapper
+                ? Number(getComputedStyle(wrapper).opacity)
+                : 1),
     };
     looks.set(el, look);
     return look;
@@ -593,10 +624,12 @@ function runScene(
         radius: 0,
         alpha: look.alpha,
         small: false,
+        clear: false,
         focus: focused !== null && el.contains(focused),
       };
       // A turned element (the hero's tiles) reports the box around it.
       if (el.dataset.turned !== undefined) {
+        p.clear = true;
         const { transform } = getComputedStyle(el);
         const m = new DOMMatrixReadOnly(transform === "none" ? "" : transform);
         const scale = Math.hypot(m.a, m.b) || 1;
@@ -619,7 +652,7 @@ function runScene(
     const add = (p: Pane) => {
       const reach =
         (Math.abs(p.sin) * p.w + Math.abs(p.cos) * p.h) / 2 +
-        (p.small ? 4 : SHADOW_REACH);
+        (p.small ? BEAD_REACH : SHADOW_REACH);
       from = Math.min(from, p.y - reach);
       to = Math.max(to, p.y + reach);
     };
@@ -642,8 +675,9 @@ function runScene(
   /** 0 to 1: the background starts to flow again gently after a hold. */
   let flow = 1;
   let lastScroll = window.scrollY;
-  /** Scroll speed, px/s, down is positive. */
+  /** Scroll speed, px/s, down is positive, and how it changes, px/s². */
   let speed = 0;
+  let pull = 0;
 
   const dropData = new Float32Array(MAX_DROPS * 4);
 
@@ -688,7 +722,7 @@ function runScene(
     gl.uniform1f(program.loc("u_dark"), dark ? 1 : 0);
     gl.uniform1f(program.loc("u_scale"), small ? size.field : size.sheet);
     gl.uniform1f(program.loc("u_top"), sheet.top);
-    gl.uniform2f(program.loc("u_size"), size.w, size.tall);
+    gl.uniform2f(program.loc("u_size"), size.wide, size.tall);
     gl.uniform2f(program.loc("u_out"), to.w, to.h);
     gl.uniform1i(program.loc("u_count"), drops.length);
     if (drops.length) gl.uniform4fv(program.loc("u_drops"), dropData);
@@ -713,11 +747,13 @@ function runScene(
       gl.uniform2f(blur.loc("u_step"), x, y);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
-    pass(soft, half, step / size.w, 0);
+    pass(soft, half, step / size.wide, 0);
     pass(half, frost, 0, step / size.tall);
   };
 
-  const whole = (sheet: Sheet) => sheet.step >= STEPS;
+  const bands = software ? BANDS.software : BANDS.gpu;
+  const steps = 1 + 2 * bands;
+  const whole = (sheet: Sheet) => sheet.step >= steps;
 
   let beat = 0;
   /** The part of a sheet that this frame paints. */
@@ -750,6 +786,9 @@ function runScene(
       kept.frosted = true;
     }
     aim(gl, null, canvas.width, canvas.height, rows);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, sheet.frost.tex);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, sheet.sharp.tex);
     copy.use();
     gl.uniform1i(copy.loc("u_tex"), 0);
@@ -759,10 +798,11 @@ function runScene(
 
     gl.enable(gl.BLEND);
     shadow.use();
-    gl.uniform2f(shadow.loc("u_size"), size.w, size.tall);
+    gl.uniform2f(shadow.loc("u_size"), size.wide, size.tall);
     gl.uniform2f(shadow.loc("u_rot"), 1, 0);
     gl.uniform1f(shadow.loc("u_pad"), SHADOW_REACH);
     gl.uniform1f(shadow.loc("u_dark"), dark ? 1 : 0);
+    gl.uniform1i(shadow.loc("u_frost"), 1);
     for (const p of panes.values()) {
       if (p.small) continue;
       gl.uniform4f(shadow.loc("u_box"), p.x, p.y - sheet.top, p.w / 2, p.h / 2);
@@ -771,12 +811,9 @@ function runScene(
     }
 
     pane.use();
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, sheet.frost.tex);
     gl.uniform1i(pane.loc("u_sharp"), 0);
     gl.uniform1i(pane.loc("u_frost"), 1);
-    gl.uniform2f(pane.loc("u_size"), size.w, size.tall);
-    gl.uniform1f(pane.loc("u_pad"), 2);
+    gl.uniform2f(pane.loc("u_size"), size.wide, size.tall);
     gl.uniform1f(pane.loc("u_dark"), dark ? 1 : 0);
     gl.uniform1f(pane.loc("u_px"), 1 / size.sheet);
     gl.uniform1f(pane.loc("u_solid"), wantSolid.matches ? 1 : 0);
@@ -791,7 +828,9 @@ function runScene(
       gl.uniform2f(pane.loc("u_rot"), p.cos, p.sin);
       gl.uniform1f(pane.loc("u_radius"), p.radius);
       gl.uniform1f(pane.loc("u_alpha"), p.alpha);
-      gl.uniform1f(pane.loc("u_frosty"), p.small ? 0.55 : 0.84);
+      gl.uniform1f(pane.loc("u_pad"), p.small ? BEAD_REACH : 2);
+      gl.uniform1f(pane.loc("u_frosty"), p.clear ? 0.2 : p.small ? 0.45 : 1);
+      gl.uniform1f(pane.loc("u_clear"), p.clear ? 1 : 0);
       gl.uniform1f(pane.loc("u_focus"), p.focus ? 1 : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
@@ -832,17 +871,21 @@ function runScene(
     // Begun for another picture: once more from the start.
     if (sheet.kept?.picture !== picture) sheet.step = 0;
     const all: Rows = [0, size.tall];
-    const upper: Rows = [0, size.tall / 2];
-    const lower: Rows = [size.tall / 2, size.tall];
     do {
       const step = sheet.step++;
       if (step === 0) {
         drawField(sheet, true, dark, all);
         sheet.kept = { picture, rows: all, frosted: panes.size > 0 };
         if (panes.size) drawFrost(sheet, all);
-      } else if (step < 3)
-        drawField(sheet, false, dark, step === 1 ? upper : lower);
-      else drawGlass(sheet, panes, dark, scroll, step === 3 ? upper : lower);
+      } else {
+        const band = (step - 1) % bands;
+        const rows: Rows = [
+          (size.tall * band) / bands,
+          (size.tall * (band + 1)) / bands,
+        ];
+        if (step <= bands) drawField(sheet, false, dark, rows);
+        else drawGlass(sheet, panes, dark, scroll, rows);
+      }
     } while (!gently && !whole(sheet));
   };
 
@@ -856,8 +899,11 @@ function runScene(
   /** Where a sheet goes for the view at `scroll`, a little over the top. */
   const placeFor = (scroll: number) => {
     const reach = size.margin * 0.8;
-    const lead = Math.max(-reach, Math.min(reach, speed * LEAD));
-    return Math.round(Math.max(scroll - size.margin + lead, -size.margin / 2));
+    // For the scroll as it will be by then: it may be about to turn round.
+    const soon = speed + pull * NOTICE;
+    const lead = Math.max(-reach, Math.min(reach, soon * LEAD));
+    const top = Math.max(scroll - size.margin + lead, -size.margin / 2);
+    return Math.round(top * size.dpr) / size.dpr;
   };
   const show = (sheet: Sheet, on: boolean) => {
     sheet.canvas.style.opacity = on ? "1" : "0";
@@ -878,15 +924,20 @@ function runScene(
   const above = (sheet: Sheet, scroll: number) => scroll - sheet.top;
   const below = (sheet: Sheet, scroll: number) =>
     sheet.top + size.tall - scroll - size.h;
+  /** What is left of it on the side that the page moves to. */
+  const room = (sheet: Sheet, scroll: number) =>
+    speed < 0 ? above(sheet, scroll) : below(sheet, scroll);
   const covers = (sheet: Sheet, scroll: number) =>
     (above(sheet, scroll) >= 0 || sheet.top <= -size.margin / 2) &&
     below(sheet, scroll) >= 0;
+  /** How long the frames take that draw the rest of it, a step each. */
+  const work = (sheet: Sheet) => (steps - sheet.step) / 60;
   /** Whether it will do for a while yet, at this speed. */
   const lasts = (sheet: Sheet, scroll: number) => {
     const { margin } = size;
     const ahead = Math.max(
       margin * 0.35,
-      Math.min(Math.abs(speed) * NOTICE, margin * 1.5),
+      Math.min(Math.abs(speed) * (steps / 60 + NOTICE), margin * 1.5),
     );
     const behind = margin * 0.15;
     return (
@@ -910,6 +961,14 @@ function runScene(
       turning = false;
       return live;
     }
+    // The scroll turned round meanwhile: the next one lies the wrong way.
+    if (
+      turning &&
+      covers(live, scroll) &&
+      !lasts(spare, scroll) &&
+      room(live, scroll) > room(spare, scroll)
+    )
+      turning = false;
     if (turning && covers(spare, scroll)) {
       if (!whole(spare) && covers(live, scroll)) return spare;
       swap();
@@ -935,7 +994,7 @@ function runScene(
     !turning && !resized() && lasts(live, scroll);
 
   /** What the last frame showed. */
-  let before: { picture: string; panes: Panes } | null = null;
+  let before: { picture: string; panes: Panes; scroll: number } | null = null;
   /**
    * Draws what could have changed and says whether that was anything. Unless
    * the background moved (`flow`), only glass can have: in a `still` scene,
@@ -972,21 +1031,20 @@ function runScene(
         if (part[0] >= part[1]) return false;
       }
     }
-    // Of a picture drawn step by step, the first look at the glass counts:
+    // A picture drawn step by step shows the glass as it was at the first:
     // whatever moved since is mended when it is whole.
     if (before?.picture !== picture || whole(sheet))
-      before = { picture, panes };
-    // Nothing must move meanwhile, neither the background, as only `flow` lets
-    // it, nor glass, which the sheet on show would leave behind. And that has
-    // to last: a frame a step, and what the browser is ahead.
-    const room = speed < 0 ? above(live, scroll) : below(live, scroll);
-    const wait = (STEPS - sheet.step) / 60 + 0.06;
+      before = { picture, panes, scroll };
+    // The background must not move meanwhile, as only `flow` lets it, and the
+    // sheet on show has to last: a frame a step, and what the browser is
+    // ahead. (Its glass waits, too: a blink that no one sees in a scroll.)
+    const time = work(sheet) + SPARE;
     const gently =
       turning &&
       mode !== "flow" &&
-      now > restless &&
-      room > Math.abs(speed) * wait;
-    drawSheet(sheet, panes, picture, dark, scroll, part, gently);
+      room(live, scroll) >
+        (Math.abs(speed) + (Math.abs(pull) * time) / 2) * time;
+    drawSheet(sheet, before.panes, picture, dark, before.scroll, part, gently);
     return true;
   };
 
@@ -1004,7 +1062,7 @@ function runScene(
   let drew = false;
   // The first moments belong to the page loading.
   const loaded = performance.now() + 1500;
-  const pace = createPace(TIERS.length);
+  const pace = createPace(PACES.length);
 
   /** The longest wait for a frame since the last one that was judged. */
   let worst = 0;
@@ -1013,22 +1071,19 @@ function runScene(
   const setTier = (next: number) => {
     if (next === tier) return;
     tier = next;
-    root.classList.toggle(STILL_CLASS, tier === TIERS.length);
-    // The spare takes it on, out of sight, and then takes over. In a frame
-    // that finds the window resized, `choose` sees to both.
-    if (!resized()) resize();
+    root.classList.toggle(STILL_CLASS, tier === PACES.length);
   };
-  /** Keeps an eye on how late the frames come, and draws less if need be. */
+  /** Keeps an eye on how late the frames come, and draws fewer if need be. */
   const watch = (tick: number, now: number) => {
     if (software || now < loaded) return;
     // At the pace of the drawing: a slow one may hold up the frame after it.
     worst = Math.max(worst, tick);
-    if (now - judged < MIN_GAP_MS) return;
+    if (now - judged < HALF_GAP_MS) return;
     const wait = worst;
     worst = 0;
     judged = now;
     // Holding still is judged too, by the frames in which nothing is drawn.
-    if (!drew && (tier < TIERS.length || pace.settled())) return;
+    if (!drew && (tier < PACES.length || pace.settled())) return;
     drew = false;
     const known = pace.settled();
     setTier(pace.feed(wait, now - scrolledAt < SCROLL_MS));
@@ -1044,23 +1099,29 @@ function runScene(
     const tick = seen ? now - seen : 1000 / 60;
     seen = now;
     if (scrollY !== lastScroll) scrolledAt = now;
-    speed +=
+    const gain =
       ((scrollY - lastScroll) / (Math.max(tick, 1) / 1000) - speed) * 0.6;
+    speed += gain;
+    pull += (gain / (Math.max(tick, 1) / 1000) - pull) * 0.5;
     lastScroll = scrollY;
     if (!paused()) watch(tick, now);
 
     const still = isStill();
     const judging =
-      tier === TIERS.length && !software && !paused() && !pace.settled();
+      tier === PACES.length && !software && !paused() && !pace.settled();
     const rest = still && !turning && !judging && now > awakeUntil;
     raf = rest ? 0 : requestAnimationFrame(frame);
 
-    // A phone gets its whole GPU for the scroll, which the picture follows
-    // by itself: nothing is drawn but the next sheet, and glass that moves.
-    const hold = !still && touch.matches && now - scrolledAt < SCROLL_MS;
-    const gap = last ? now - last : MIN_GAP_MS;
-    if (gap < MIN_GAP_MS && settled(scrollY)) {
-      if (still || hold || now > restless || now - polished < GLASS_GAP_MS)
+    // In a hold nothing is drawn but the next sheet, step by step, and glass
+    // that moves. The picture follows the scroll by itself.
+    const scrolling = now - scrolledAt < SCROLL_MS;
+    const fling =
+      scrolling && touch.matches && Math.abs(speed) > size.h * FLING;
+    const hold = !still && scrolling && (fling || !settled(scrollY));
+    const pause = still ? HALF_GAP_MS : PACES[tier]! * (scrolling ? 2 : 1);
+    const gap = last ? now - last : pause;
+    if (gap < pause && settled(scrollY)) {
+      if (still || hold || now > restless || now - polished < FULL_GAP_MS)
         return;
       polished = now;
       if (draw("between")) drew = true;
@@ -1069,7 +1130,7 @@ function runScene(
     last = polished = now;
     if (still || hold) {
       if (still) calm();
-      flow = 0;
+      if (still || fling) flow = 0;
     } else {
       const dt = Math.min(gap, 60) / 1000;
       flow += (1 - flow) * (1 - Math.exp(-dt * 3));

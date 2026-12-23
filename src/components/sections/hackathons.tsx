@@ -93,7 +93,7 @@ export function Hackathons() {
                       {p.hackathon}
                     </p>
                     {p.award && (
-                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full ghost-tile lit:bg-(--item-accent)/14 lit:text-(--item-ink)">
+                      <span className="glass-pane inline-flex size-8 shrink-0 items-center justify-center rounded-full ghost-tile lit:bg-(--item-accent)/14 lit:text-(--item-ink)">
                         <Icon name="trophy" size={15} />
                         <span className="sr-only">Winner</span>
                       </span>
@@ -198,7 +198,7 @@ export function Hackathons() {
           className="flex flex-col gap-4 p-5 sm:p-6 lg:flex-row lg:items-center lg:gap-8"
         >
           <div className="flex items-center gap-3 lg:w-56 lg:shrink-0">
-            <span className="flex size-10 items-center justify-center rounded-2xl ghost-tile">
+            <span className="glass-pane flex size-10 items-center justify-center rounded-2xl ghost-tile">
               <Icon name="gavel" size={20} />
             </span>
             <div>
@@ -219,7 +219,7 @@ export function Hackathons() {
                   href={j.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5 glass-pill transition-colors hover:bg-foreground/8"
+                  className="glass-pane flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5 glass-pill transition-colors hover:bg-foreground/8"
                 >
                   <span className="min-w-0">
                     <span className="block text-sm font-medium">

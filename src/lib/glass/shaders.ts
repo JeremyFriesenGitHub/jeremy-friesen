@@ -128,6 +128,8 @@ void main(){
 
 /** How far a card's shadow is drawn past the card, in CSS px. */
 export const SHADOW_REACH = 100;
+/** And that of a small pane, which draws its own. */
+export const BEAD_REACH = 14;
 
 /**
  * A card's drop shadow, the CSS one of globals.css (0 28px 64px -28px): a
@@ -139,16 +141,28 @@ in vec2 v_local;
 in vec2 v_px;
 out vec4 o_col;
 uniform vec4 u_box;
+uniform vec2 u_size;
 uniform float u_alpha;
 uniform float u_dark;
+uniform sampler2D u_frost;
 // The integral of a Gaussian of deviation 1, near enough for a shadow.
 vec2 soft(vec2 x){return 1.0/(1.0+exp(-1.7*x));}
+float blurred(vec2 p,vec2 hs,float wide){
+  vec2 s=soft((p+hs)/wide)-soft((p-hs)/wide);
+  return s.x*s.y;
+}
 void main(){
-  vec2 p=v_local-vec2(0.0,28.0),hs=max(u_box.zw-28.0,0.0);
-  vec2 s=soft((p+hs)/32.0)-soft((p-hs)/32.0);
-  float a=s.x*s.y*u_alpha*(u_dark>0.5?0.6:0.34);
-  vec3 col=u_dark>0.5?vec3(0.0):vec3(0.094,0.173,0.431);
-  o_col=vec4(col*a,a);
+  vec2 hs=u_box.zw;
+  float a=blurred(v_local-vec2(0.0,28.0),max(hs-28.0,0.0),32.0)*(u_dark>0.5?0.62:0.34);
+  a=max(a,blurred(v_local-vec2(0.0,5.0),hs-3.0,6.0)*(u_dark>0.5?0.42:0.20))*u_alpha;
+  vec3 col=u_dark>0.5?vec3(0.0,0.002,0.012):vec3(0.094,0.173,0.431);
+  // The light that the slab lets through and gathers falls below it.
+  vec2 q=(v_local-vec2(hs.x*0.10,hs.y+5.0))/vec2(hs.x*0.55,13.0);
+  float pool=exp(-dot(q,q))*u_alpha;
+  vec2 from=vec2(v_px.x,v_px.y-54.0);
+  vec3 light=textureLod(u_frost,vec2(from.x,u_size.y-from.y)/u_size,0.0).rgb;
+  light=max(light*(u_dark>0.5?1.7:0.55)+(u_dark>0.5?vec3(0.02,0.05,0.12):vec3(0.35)),0.0)*pool*(u_dark>0.5?0.55:0.22);
+  o_col=vec4(col*a+light,a);
 }
 `;
 
@@ -167,111 +181,153 @@ uniform vec2 u_size;
 uniform float u_radius;
 uniform float u_alpha;
 uniform float u_dark;
+uniform float u_pad;     // how much larger the quad is than the pane
 uniform float u_px;      // CSS pixels per buffer pixel
 uniform float u_solid;   // 1 when the visitor asked for calmer glass
 uniform float u_frosty;  // how much of the face is frosted
+uniform float u_clear;   // 1 if it carries no copy, so it may be any brightness
 uniform float u_focus;   // 1 while it holds the keyboard's focus
 uniform vec3 u_mouse;    // x, y (canvas px), presence
 uniform sampler2D u_sharp;
 uniform sampler2D u_frost;
 
 const vec3 LUM=vec3(0.2126,0.7152,0.0722);
+const int BANDS=9;
 
+float sq(float x){return x*x;}
 vec2 at(vec2 px){return vec2(px.x,u_size.y-px.y)/u_size;}
 vec2 turn(vec2 v){return vec2(v.x*u_rot.x-v.y*u_rot.y,v.x*u_rot.y+v.y*u_rot.x);}
+vec3 linear(vec3 c){return pow(max(c,0.0),vec3(2.2));}
+
+// How far outside a rounded box a point is; inside is negative.
+float box(vec2 p){
+  vec2 e=abs(p)-u_box.zw+u_radius;
+  return min(max(e.x,e.y),0.0)+length(max(e,0.0))-u_radius;
+}
 
 void main(){
-  // How far in from the edge, and which way is out: a rounded box.
   vec2 p=v_local,hs=u_box.zw;
+  float small=min(hs.x,hs.y);
+  float sd=box(p);
+  float cover=clamp(0.5-sd/u_px,0.0,1.0);
+
+  // A small pane floats just over what is behind it and has its own shadow.
+  float shade=0.0;
+  if(u_pad>4.0&&cover<1.0){
+    float drop=min(small*0.20,4.0),wide=min(small*0.30,u_pad-drop);
+    shade=1.0-smoothstep(-wide,wide,box(p-drop*u_rot.yx));
+    shade*=shade*(u_dark>0.5?0.55:0.26)*u_alpha*(1.0-cover);
+  }
+  vec4 under=vec4((u_dark>0.5?vec3(0.0,0.004,0.02):vec3(0.094,0.173,0.431))*shade,shade);
+  if(cover<=0.0){o_col=under;return;}
+
+  // Which way is out, and how far in from the edge.
   vec2 e=abs(p)-hs+u_radius,c=max(e,0.0);
   float corner=length(c);
-  float sd=min(max(e.x,e.y),0.0)+corner-u_radius;
-  float cover=clamp(0.5-sd/u_px,0.0,1.0);
-  if(cover<=0.0){o_col=vec4(0.0);return;}
 
   vec2 g=corner>0.0?c/corner:(e.x>e.y?vec2(1.0,0.0):vec2(0.0,1.0));
-  vec2 out2=turn(g*vec2(p.x<0.0?-1.0:1.0,p.y<0.0?-1.0:1.0));
+  vec2 away=turn(g*vec2(p.x<0.0?-1.0:1.0,p.y<0.0?-1.0:1.0));
   float d=max(-sd,0.0);
 
-  // The edge: a squircle dome over the outer \`bezel\` pixels.
-  float small=min(hs.x,hs.y);
-  float bezel=min(26.0,small*0.62);
-  float thick=min(60.0,small*1.25);
+  // The slab: a squircle dome over its outer bezel pixels, then flat. It
+  // swells to its full thickness as the pane fades in.
+  float bezel=min(24.0,small*0.62);
+  float grown=u_alpha*u_alpha*(3.0-2.0*u_alpha);
+  float thick=min(64.0,small*1.3)*mix(0.35,1.0,grown);
   float t=clamp(d/bezel,0.0,1.0);
+  float k=1.0-t,k3=k*k*k;
+  float dome=pow(max(1.0-k3*k,1e-4),0.25);
+  float slope=min(k3/(dome*dome*dome),9.0)*(thick/bezel)*0.62;
+  vec3 n=normalize(vec3(away*slope,1.0));
 
   // The whole pane magnifies a touch, and bulges under the pointer.
-  vec2 view=-turn(p)*0.045;
   vec2 m=u_mouse.xy-v_px;
-  view+=m*0.34*exp(-dot(m,m)/16200.0)*u_mouse.z;
-  vec2 q=v_px+view;
+  float bulge=u_mouse.z*exp(-dot(m,m)/16200.0);
+  vec2 q=v_px-turn(p)*0.045+m*0.34*bulge;
 
+  // What shows through it. The rim bends the view, each colour a little
+  // more than the last, and stays clear; the face is frosted.
   vec3 sharp,frost;
   if(t<1.0){
-    float k=1.0-t,k3=k*k*k;
-    float dome=pow(max(1.0-k3*k,1e-4),0.25);
-    float slope=min(k3/(dome*dome*dome),9.0)*(thick/bezel)*0.62;
-    vec3 n=normalize(vec3(out2*slope,1.0));
-    vec3 down=vec3(0.0,0.0,-1.0);
     float depth=thick*(0.55+0.45*dome);
-    vec3 r1=refract(down,n,1.0/1.45),r2=refract(down,n,1.0/1.50),r3=refract(down,n,1.0/1.56);
-    vec2 o1=r1.xy/max(-r1.z,0.2)*depth;
-    vec2 o2=r2.xy/max(-r2.z,0.2)*depth;
-    vec2 o3=r3.xy/max(-r3.z,0.2)*depth;
-    sharp=vec3(textureLod(u_sharp,at(q+o1),0.0).r,textureLod(u_sharp,at(q+o2),0.0).g,textureLod(u_sharp,at(q+o3),0.0).b);
-    frost=textureLod(u_frost,at(q+o2),0.0).rgb;
+    vec3 sum=vec3(0.0),all=vec3(0.0);
+    for(int i=0;i<BANDS;i++){
+      float x=float(i)/float(BANDS-1);
+      vec3 r=refract(vec3(0.0,0.0,-1.0),n,1.0/mix(1.42,1.62,x));
+      vec3 w=vec3(max(1.0-2.0*x,0.0),1.0-abs(2.0*x-1.0),max(2.0*x-1.0,0.0));
+      sum+=w*textureLod(u_sharp,at(q+r.xy/max(-r.z,0.2)*depth),0.0).rgb;
+      all+=w;
+    }
+    sharp=linear(sum/all);
+    vec3 r=refract(vec3(0.0,0.0,-1.0),n,1.0/1.52);
+    frost=linear(textureLod(u_frost,at(q+r.xy/max(-r.z,0.2)*depth),0.0).rgb);
   }else{
-    // The face is flat: nothing bends there.
-    sharp=textureLod(u_sharp,at(q),0.0).rgb;
-    frost=textureLod(u_frost,at(q),0.0).rgb;
+    sharp=linear(textureLod(u_sharp,at(q),0.0).rgb);
+    frost=linear(textureLod(u_frost,at(q),0.0).rgb);
   }
-  vec3 col=mix(sharp,frost,mix(0.12,u_frosty,smoothstep(0.15,1.0,t)));
+  vec3 l=mix(sharp,frost,u_frosty*smoothstep(0.30,0.95,t));
 
   // Copy sits on the face only (every panel's padding is wider than this),
   // so the face is held to a brightness the copy can be read on, whatever
   // passes behind it. The rim is free to flare.
-  float face=smoothstep(4.0,11.0,d);
-  vec3 l=pow(max(col,0.0),vec3(2.2));
+  float face=smoothstep(min(4.0,small*0.16),min(11.0,small*0.42),d)*(1.0-u_clear);
   float lum=dot(l,LUM);
-  l=max(mix(vec3(lum),l,1.25),0.0);
-  float top=1.0-smoothstep(0.0,1.0,(p.y+hs.y)/(hs.y*1.1));
+  l=max(mix(vec3(lum),l,1.45),0.0);
+  float across=(p.x/hs.x*0.35+p.y/hs.y)/1.35;       // -1 top left, 1 bottom right
   if(u_dark>0.5){
-    l=mix(l*0.82+0.004,vec3(0.0065,0.0075,0.0125),0.9*u_solid)+0.014*top;
+    l=l*1.35+vec3(0.0050,0.0085,0.0190)+vec3(0.010,0.014,0.024)*sq(max(-across,0.0));
+    l=mix(l,vec3(0.0065,0.0075,0.0125),0.9*u_solid);
     lum=dot(l,LUM);
-    const float KNEE=0.052,ROOM=0.036;
+    const float KNEE=0.050,ROOM=0.038;
     float held=lum>KNEE?(KNEE+ROOM*(1.0-exp(-(lum-KNEE)/ROOM)))/lum:1.0;
     l*=mix(1.0,held,face);
   }else{
-    l=mix(l,vec3(1.0),mix(0.30,0.92,u_solid));
+    l=mix(l,vec3(1.0),mix(0.26+0.16*sq(max(-across,0.0)),0.92,u_solid));
     lum=dot(l,LUM);
     const float FLOOR=0.42;
     float lift=lum<FLOOR?(FLOOR-lum)/(1.0-lum):0.0;
     l=mix(l,vec3(1.0),lift*face);
   }
-  col=pow(l,vec3(1.0/2.2));
 
-  // Light: from the top left, swinging toward the pointer when it is near.
-  // It catches the edge that faces it and, more softly, the far one, as
-  // light leaves a slab.
-  vec2 sun=vec2(-0.62,-0.78);
-  vec2 toMouse=u_mouse.xy-u_box.xy;
-  float near=u_mouse.z*0.85*exp(-dot(toMouse,toMouse)/490000.0);
-  sun=normalize(mix(sun,toMouse/max(length(toMouse),1.0),near));
-  float a=dot(out2,sun);
-  float lit=pow(max(a,0.0),2.2)+0.62*pow(max(-a,0.0),2.6);
-  float line=1.0-smoothstep(0.3,2.4,d);
-  float glow=exp(-d/7.0);
-  // Close to the pointer the rim glints; all of it does while focused.
-  float glint=max(u_mouse.z*exp(-dot(m,m)/9800.0),u_focus);
-  float band=(d-bezel*0.6)/(bezel*0.32);
-  band=exp(-band*band)*(1.0-0.65*lit);
-  if(u_dark>0.5){
-    col*=1.0-0.28*band;
-    col+=line*(lit*0.92+0.15+glint*0.7)+glow*(lit*0.20+glint*0.16);
-  }else{
-    col*=1.0-vec3(0.105,0.085,0.055)*band;
-    col=mix(col,vec3(1.0),clamp(line*(lit*0.95+0.35+glint*0.6)+glow*(lit*0.45+glint*0.4),0.0,1.0));
-    col+=0.05*top;
+  // Light, on the rounded edge only: the face looks straight up, past it all.
+  // The key comes from the top left, a softer one from across, and the
+  // pointer carries a lamp of its own just above the glass.
+  if(t<1.0){
+    const vec2 SUN=vec2(-0.62,-0.785);
+    const vec3 EYE=vec3(0.0,0.0,1.0);
+    float facing=dot(away,SUN);
+    float near=max(facing,0.0),far=max(-facing,0.0);
+    float s1=max(dot(n,normalize(normalize(vec3(SUN,0.75))+EYE)),0.0);
+    float s2=max(dot(n,normalize(normalize(vec3(-SUN,0.75))+EYE)),0.0);
+    float s3=max(dot(n,normalize(normalize(vec3(m,90.0))+EYE)),0.0);
+    float by=max(u_mouse.z*exp(-dot(m,m)/26000.0),u_focus);
+
+    // The rim mirrors the room: more at a glancing angle.
+    float fresnel=0.03+0.97*pow(max(1.0-n.z,0.0),3.0);
+    vec3 room=linear(textureLod(u_frost,at(v_px+away*(30.0+90.0*k)),0.0).rgb);
+
+    // A hairline where the edge itself faces the light.
+    float line=1.0-smoothstep(0.35*max(u_px,0.5),1.0+max(u_px,0.5),d);
+    float edge=0.10+0.95*pow(near,1.6)+0.60*pow(far,2.2)+0.8*by;
+    // Light that went in at the near side gathers inside the far one.
+    float pool=pow(k,1.6)*(0.9*pow(far,1.5)+0.35*near*near+0.5*by);
+
+    float shine=k*(0.85*pow(s1,90.0)+0.22*pow(s1,14.0)*k+0.40*pow(s2,90.0)+0.9*by*pow(s3,40.0)*k);
+    if(u_dark>0.5){
+      vec3 glow=max(frost*3.0,vec3(0.05,0.09,0.20));
+      l+=fresnel*room*1.6*k+pool*glow*0.9+vec3(0.90,0.95,1.0)*(shine*0.55+line*edge*0.80);
+    }else{
+      float groove=max(exp(-sq((t-0.62)/0.26))-0.118,0.0);
+      l*=1.0-vec3(0.13,0.09,0.03)*groove*(1.0-0.7*near);
+      l=mix(l,vec3(1.0),clamp(shine+line*(edge+0.25)+pool*0.42+fresnel*0.35*k,0.0,1.0));
+    }
   }
-  o_col=vec4(clamp(col,0.0,1.0),1.0)*cover*u_alpha;
+  // A gleam runs across as the pane arrives.
+  float gleam=exp(-sq((across-mix(-1.4,1.3,u_alpha))/0.22))*(1.0-u_alpha);
+  l+=gleam*(u_dark>0.5?0.25:0.4);
+
+  vec3 col=pow(clamp(l,0.0,1.0),vec3(1.0/2.2));
+  col+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))))-0.5)/255.0;
+  o_col=vec4(clamp(col,0.0,1.0),1.0)*cover*u_alpha+under;
 }
 `;
