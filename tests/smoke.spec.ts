@@ -63,9 +63,13 @@ async function countDraws(page: Page) {
       ...args: [WebGLProgram, string]
     ) => WebGLUniformLocation | null;
     const clocks = new Set<WebGLUniformLocation | null>();
+    // Two programs have it, the small background's and the full-size one's.
+    const first = new Map<WebGL2RenderingContext, WebGLProgram>();
     proto.getUniformLocation = function (program, name) {
       const at = find.call(this, program, name);
-      if (name === "u_t") clocks.add(at);
+      if (name !== "u_t") return at;
+      if (!first.has(this)) first.set(this, program);
+      if (first.get(this) === program) clocks.add(at);
       return at;
     };
     proto.uniform1f = function (at, value) {
