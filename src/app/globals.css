@@ -140,10 +140,6 @@
   --glass-lo: rgba(12, 12, 20, 0.06);
   --glass-shadow: rgba(24, 44, 110, 0.34);
   --glass-glow: rgba(255, 255, 255, 0.85);
-  /* The crisp line at the edge of a panel that the scene draws. */
-  --glass-line:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.5),
-    inset 1px 1px 0 0 rgba(255, 255, 255, 0.55);
   /* A sheen across the top of a panel and a glow just inside its edge. */
   --glass-sheen: rgba(255, 255, 255, 0.38);
   --glass-inner: rgba(255, 255, 255, 0.55);
@@ -189,8 +185,8 @@
      is under the bar, which holds 4.5:1 over white, including on the active
      link while it is hovered (its pill, hover fill and the bar's glow all
      lighten it). */
-  --glass-clear-from: rgba(8, 8, 13, 0.44);
-  --glass-clear-to: rgba(8, 8, 13, 0.34);
+  --glass-clear-from: rgba(6, 14, 44, 0.42);
+  --glass-clear-to: rgba(6, 14, 44, 0.34);
   --glass-clear-frost: rgba(8, 8, 13, 0.58);
   --glass-clear-sheen: rgba(255, 255, 255, 0.07);
   --glass-clear-edge: rgba(255, 255, 255, 0.14);
@@ -202,9 +198,6 @@
   --glass-lo: rgba(0, 0, 0, 0.35);
   --glass-shadow: rgba(0, 0, 0, 0.6);
   --glass-glow: rgba(255, 255, 255, 0.16);
-  --glass-line:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
-    inset 1px 1px 0 0 rgba(255, 255, 255, 0.22);
   --glass-sheen: rgba(255, 255, 255, 0.07);
   --glass-inner: rgba(255, 255, 255, 0.18);
   --glass-bevel: rgba(255, 255, 255, 0.65);
@@ -520,10 +513,16 @@
    logo paints its mask from public/logos/ghost (`npm run ghost-logos`). */
 @utility ghost-tile {
   color: var(--ghost-ink);
-  background-color: color-mix(in oklab, var(--foreground) 4%, transparent);
-  box-shadow:
+  background-color: color-mix(
+    in oklab,
+    var(--foreground) var(--bead-fill, 4%),
+    transparent
+  );
+  box-shadow: var(
+    --bead-line,
     inset 0 0 0 1px var(--glass-edge),
-    inset 0 1px 0 0 var(--glass-hi);
+    inset 0 1px 0 0 var(--glass-hi)
+  );
   transition:
     color 0.35s ease,
     background-color 0.35s ease;
@@ -538,9 +537,13 @@
 }
 
 @utility glass-pill {
-  background: color-mix(in oklab, var(--foreground) 5%, transparent);
-  border: 1px solid var(--glass-edge);
-  box-shadow: inset 0 1px 0 0 var(--glass-hi);
+  background: color-mix(
+    in oklab,
+    var(--foreground) var(--bead-fill, 5%),
+    transparent
+  );
+  border: 1px solid var(--bead-edge, var(--glass-edge));
+  box-shadow: var(--bead-line, inset 0 1px 0 0 var(--glass-hi));
 }
 
 /* A still of the background, from the first paint until the scene fades in
@@ -680,10 +683,18 @@
     }
   }
 
-  /* A phone shows everything in place as well: cards that slide in under a
-     moving finger, with their glass drawn along, only make the scroll look
-     rough. */
-  @media (prefers-reduced-motion: reduce), (pointer: coarse) {
+  /* On a phone the glass swells into being where it is (PANE_FRAG): cards
+     that slide in under a moving finger make the scroll look rough. */
+  @media (pointer: coarse) {
+    .js .reveal[data-reveal="pending"] {
+      translate: none;
+    }
+    /* In a single column a stagger only comes late. */
+    .reveal {
+      --reveal-delay: 0s !important;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
     .js .reveal[data-reveal="pending"] {
       opacity: 1;
       translate: none;
@@ -693,8 +704,6 @@
     .js .reveal[data-reveal="pending"] .glass-card::before {
       opacity: 1;
     }
-  }
-  @media (prefers-reduced-motion: reduce) {
     .word-in,
     .word-out {
       animation: none;
@@ -737,12 +746,20 @@ html.gl-glass .glass-card::before {
     opacity: 0.45;
   }
 }
-html.gl-glass .glass-pane {
+html.gl-glass .glass-pane:not(.glass) {
+  /* A bead on a card: a chip or a logo's tile. It can still take a tint. */
+  --bead-fill: 0%;
+  --bead-edge: transparent;
+  --bead-line: none;
+}
+html.gl-glass .glass-pane.glass-pill:hover {
+  /* The pointer's light says it: a fill would only cloud the glass. */
+  background: none;
+}
+html.gl-glass .glass-pane.glass {
   background: none;
   border-color: transparent;
-  /* The scene draws the bend and the light at the page's own resolution at
-     most; this line keeps the edge crisp on a finer screen. */
-  box-shadow: var(--glass-line);
+  box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   &::before,
@@ -763,13 +780,6 @@ html.gl-glass .glass-pane {
 :is(.reduce-effects, .still-scene)
   :is(.animate-float, .animate-nudge, .text-liquid-animate) {
   animation-play-state: paused;
-}
-/* A floating tile has its glass drawn again each frame, and the name is
-   painted again: on a phone both hold still. */
-@media (pointer: coarse) {
-  :is(.animate-float, .text-liquid-animate) {
-    animation-play-state: paused;
-  }
 }
 
 /* Out of view (see components/ui/pausing-section.tsx), the loops hold where

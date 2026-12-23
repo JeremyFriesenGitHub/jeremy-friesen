@@ -1,5 +1,9 @@
-/** Milliseconds between frames past which drawing counts as slow. */
+/**
+ * Milliseconds between frames past which drawing counts as slow: at any tier
+ * but the last moving one, which has only half as many to keep up.
+ */
 const SLOW = 21;
+const SLOW_LAST = 36;
 
 /** Frames averaged for one verdict, or fewer if they take this long, in ms. */
 const WINDOW = 20;
@@ -12,8 +16,8 @@ const RETRY = 30_000;
 export const RECHECK_MS = 30_000;
 
 /**
- * Picks how finely to draw from how late the frames come. Tier 0 is the
- * finest, and at `last` nothing moves any more.
+ * Picks how often to draw from how late the frames come. Tier 0 is the most
+ * often, and at `last` nothing moves any more.
  *
  * Two slow windows in a row start a descent, a tier per slow window: one
  * alone may be the page loading or another app. If holding still is no
@@ -22,11 +26,11 @@ export const RECHECK_MS = 30_000;
  * it is, it stays still. Either verdict may owe to something else that kept
  * the device busy, so it is looked at once more (`again`); the second stands.
  * After a long smooth stretch in between it tries a tier up, so a short spell
- * of load doesn't soften the picture for good: less often each time, and back
+ * of load doesn't slow the picture for good: less often each time, and back
  * at the first slow window.
  *
  * A page being scrolled drops frames for reasons of its own, so what it says
- * then can soften the picture but not stop it: that takes late frames at rest.
+ * then can slow the picture but not stop it: that takes late frames at rest.
  *
  * Feed it the time that frames took to arrive while the scene was drawing,
  * and at `last` while it wasn't; it answers with the tier to use from now on.
@@ -46,7 +50,7 @@ export function createPace(last: number) {
 
   const feed = (ms: number, scrolling = false): number => {
     // A gap this long is a sleep or a hidden tab, not a frame.
-    if (settled || ms > 250) return tier;
+    if (settled || ms > 1500) return tier;
     if (scrolling !== scrolled) {
       scrolled = scrolling;
       sum = count = 0;
@@ -68,7 +72,7 @@ export function createPace(last: number) {
       if (from && mean > from.ms * 0.85) tier = from.tier;
       return tier;
     }
-    if (mean <= SLOW) {
+    if (mean <= (tier === last - 1 ? SLOW_LAST : SLOW)) {
       from = null;
       slow = 0;
       smooth += span;
@@ -84,7 +88,7 @@ export function createPace(last: number) {
     smooth = 0;
     if (++slow < 2) return tier;
     from ??= { tier, ms: mean };
-    // Frames this late won't be saved by a slightly softer picture.
+    // Frames this late won't be saved by drawing half of them.
     tier = mean > SLOW * 2 && !scrolling ? last : tier + 1;
     return tier;
   };

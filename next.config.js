@@ -65,12 +65,11 @@ const config = {
   poweredByHeader: false,
 
   images: {
-    /** Serve AVIF where the browser supports it, falling back to WebP. */
-    formats: ["image/avif", "image/webp"],
-    /** No remote images are rendered anywhere, so the optimizer refuses every remote host. */
-    remotePatterns: [],
-    /** Remote SVGs stay disabled (the default) so an untrusted SVG can't script into the page. */
-    contentDispositionType: "attachment",
+    /**
+     * Served as they are in public/, which is already WebP at the size they
+     * show: compressing them a second time only blurs them.
+     */
+    unoptimized: true,
   },
 
   /**

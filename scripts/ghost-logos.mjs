@@ -62,7 +62,30 @@ for (const file of files) {
     out[i * 4 + 3] = Math.round(Math.min(Math.max(a, 0), 1) * 255);
   }
   const name = file.replace(/\.[^.]+$/, ".webp");
-  await sharp(out, { raw: { width, height, channels: 4 } })
+  // Three times as large, for phones with three pixels to a CSS pixel, and
+  // sharpened at its edges only, so its flat tones stay as they are.
+  // On its own first: sharp takes a channel out after everything else.
+  const alpha = await sharp(out, { raw: { width, height, channels: 4 } })
+    .extractChannel(3)
+    .raw()
+    .toBuffer();
+  const mask = await sharp(alpha, { raw: { width, height, channels: 1 } })
+    .resize(width * 3, height * 3, { kernel: "lanczos3" })
+    .sharpen({ sigma: 2, m1: 0, m2: 2.5, x1: 3, y2: 24, y3: 24 })
+    .extractChannel(0)
+    .raw()
+    .toBuffer();
+  await sharp({
+    create: {
+      width: width * 3,
+      height: height * 3,
+      channels: 3,
+      background: "#fff",
+    },
+  })
+    .joinChannel(mask, {
+      raw: { width: width * 3, height: height * 3, channels: 1 },
+    })
     .webp({ lossless: true })
     .toFile(path.join(outDir, name));
   console.log(

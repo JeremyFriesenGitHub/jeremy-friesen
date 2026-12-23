@@ -49,11 +49,14 @@ async function withGPU(page: Page) {
   });
 }
 
-/** Counts in `window.draws` how often the scene draws its background. */
+/**
+ * Counts in `window.draws` how often the scene draws its background, and in
+ * `window.bands` the parts it draws the full-size one in.
+ */
 async function countDraws(page: Page) {
   await page.addInitScript(() => {
-    const w = window as unknown as { draws: number };
-    w.draws = 0;
+    const w = window as unknown as { draws: number; bands: number };
+    w.draws = w.bands = 0;
     const proto = WebGL2RenderingContext.prototype;
     // Set once each time: the background's clock.
     const set = Reflect.get(proto, "uniform1f") as (
@@ -63,10 +66,12 @@ async function countDraws(page: Page) {
       ...args: [WebGLProgram, string]
     ) => WebGLUniformLocation | null;
     const clocks = new Set<WebGLUniformLocation | null>();
+    const nears = new Set<WebGLUniformLocation | null>();
     // Two programs have it, the small background's and the full-size one's.
     const first = new Map<WebGL2RenderingContext, WebGLProgram>();
     proto.getUniformLocation = function (program, name) {
       const at = find.call(this, program, name);
+      if (name === "u_near") nears.add(at);
       if (name !== "u_t") return at;
       if (!first.has(this)) first.set(this, program);
       if (first.get(this) === program) clocks.add(at);
@@ -74,6 +79,7 @@ async function countDraws(page: Page) {
     };
     proto.uniform1f = function (at, value) {
       if (at && clocks.has(at)) w.draws++;
+      if (at && nears.has(at)) w.bands++;
       set.call(this, at, value);
     };
   });
@@ -565,7 +571,7 @@ test("the background keeps moving while the page scrolls", async ({ page }) => {
   ).toBeGreaterThan(25);
 });
 
-test("a phone draws next to nothing while it scrolls, and moves on after", async ({
+test("a phone's background holds still while it is flicked along, and moves on when it slows", async ({
   browser,
   baseURL,
 }) => {
@@ -579,25 +585,30 @@ test("a phone draws next to nothing while it scrolls, and moves on after", async
   await page.addStyleTag({
     content: "html { scroll-behavior: auto !important }",
   });
+  /** Scrolls at this many px a second for a second, and counts the frames. */
+  const scroll = (speed: number) =>
+    page.evaluate(async (speed) => {
+      const w = window as unknown as { draws: number };
+      const from = window.scrollY;
+      const start = performance.now();
+      let before = 0;
+      let t = 0;
+      while (t < 1300) {
+        t = performance.now() - start;
+        // From when it is up to speed.
+        if (t < 300) before = w.draws;
+        window.scrollTo(0, from + (speed * t) / 1000);
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return w.draws - before;
+    }, speed);
+  // The sheets it turned on the way, and no more.
+  expect(await scroll(2500), "frames drawn in a flick").toBeLessThan(8);
+  await page.waitForTimeout(400);
+  expect(await scroll(200), "in a slow scroll").toBeGreaterThan(8);
   const before = await draws(page);
-  const scrolled = await page.evaluate(async () => {
-    const w = window as unknown as { draws: number };
-    const start = performance.now();
-    let t = 0;
-    while (t < 2000) {
-      t = performance.now() - start;
-      window.scrollTo(0, 2600 * Math.sin((t / 2000) * Math.PI));
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    return w.draws;
-  });
-  // The sheets it turned on the way there and back, and no more.
-  expect(scrolled - before, "frames drawn while scrolling").toBeLessThan(15);
   await page.waitForTimeout(1200);
-  expect(
-    (await draws(page)) - scrolled,
-    "frames drawn at rest",
-  ).toBeGreaterThan(12);
+  expect((await draws(page)) - before, "at rest").toBeGreaterThan(12);
   await context.close();
 });
 
@@ -656,20 +667,24 @@ test("the scene draws less while frames come late, and stops if that is what it 
   };
   expect(
     settle(() => 16.7),
-    "a fast device keeps the finest picture",
+    "a fast device draws every frame",
   ).toBe(0);
   expect(
     settle((tier) => (tier === 0 ? 30 : 17)),
-    "a softer one that is enough",
+    "half the frames where that is enough",
   ).toBe(1);
   expect(
     settle((tier) => (tier < 2 ? 40 : 17)),
     "a still one where any drawing is too much",
   ).toBe(2);
   expect(
+    settle((tier) => (tier < 2 ? 350 : 17)),
+    "a still one where a frame takes ages",
+  ).toBe(2);
+  expect(
     settle(() => 33.3),
-    "a phone saving power runs at 30 whatever is drawn",
-  ).toBe(0);
+    "a phone saving power runs at 30 whatever is drawn, and keeps moving",
+  ).toBeLessThan(2);
   expect(
     settle((_, frame) => (frame > 40 && frame < 65 ? 60 : 16.7)),
     "a fast one that was busy for a moment moves again",
@@ -677,7 +692,7 @@ test("the scene draws less while frames come late, and stops if that is what it 
   const pace = createPace(2);
   let tier = 0;
   for (let i = 0; i < 400; i++) tier = pace.feed(50, true);
-  expect(tier, "a scroll that stutters only softens it").toBe(1);
+  expect(tier, "a scroll that stutters only slows it").toBe(1);
 });
 
 test("every card follows the mouse, the stats, judging and footer cards too", async ({
@@ -752,6 +767,7 @@ for (const device of ["phone", "desktop"] as const) {
       const sheets = [
         ...document.querySelectorAll<HTMLCanvasElement>("[data-ready] canvas"),
       ];
+      const w = window as unknown as { bands: number };
       const out = [];
       let now = performance.now();
       for (const peak of [1500, 4000, 7000]) {
@@ -764,12 +780,15 @@ for (const device of ["phone", "desktop"] as const) {
         let bare = 0;
         let jumped = 0;
         let turns = -1;
+        let heavy = 0;
         for (let i = 0; i < 360; i++) {
           now += 1000 / 60;
           window.scrollTo(0, at(now - start));
           const due = queue;
           queue = [];
+          const { bands } = w;
           for (const f of due) f(now);
+          if (i > 10 && w.bands - bands > 1) heavy++;
           // By the time this frame is seen, the browser has scrolled on.
           const past = at(now - start + 50) - window.scrollY;
           const shown = sheets
@@ -788,7 +807,9 @@ for (const device of ["phone", "desktop"] as const) {
             seen[k] = place;
           });
         }
-        out.push({ peak, bare, jumped, turned: turns > 2 });
+        // At an ordinary speed a new sheet is spread over several frames.
+        const smooth = peak > 2000 || heavy < 2;
+        out.push({ peak, bare, jumped, smooth, turned: turns > 2 });
       }
       return out;
     });
@@ -797,6 +818,7 @@ for (const device of ["phone", "desktop"] as const) {
         peak: result.peak,
         bare: 0,
         jumped: 0,
+        smooth: true,
         turned: true,
       });
     await context.close();

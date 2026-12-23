@@ -48,11 +48,11 @@ vec3 field(vec2 px,out float edge){
   // Tone ramps, shade to light: one for the cool light, one for the warm.
   vec3 c0,c1,c2,c3,w0,w1,w2,w3;
   if(dark){
-    c0=vec3(0.016,0.028,0.068);c1=vec3(0.036,0.086,0.208);c2=vec3(0.160,0.350,0.665);c3=vec3(0.780,0.880,1.0);
-    w0=vec3(0.034,0.027,0.036);w1=vec3(0.250,0.105,0.070);w2=vec3(0.800,0.420,0.235);w3=vec3(1.0,0.880,0.740);
+    c0=vec3(0.012,0.022,0.070);c1=vec3(0.026,0.082,0.265);c2=vec3(0.115,0.355,0.840);c3=vec3(0.760,0.900,1.0);
+    w0=vec3(0.036,0.024,0.040);w1=vec3(0.330,0.105,0.075);w2=vec3(0.960,0.455,0.200);w3=vec3(1.0,0.880,0.700);
   }else{
-    c0=vec3(0.445,0.595,0.875);c1=vec3(0.665,0.785,0.960);c2=vec3(0.925,0.955,0.992);c3=vec3(1.0);
-    w0=vec3(0.910,0.710,0.600);w1=vec3(0.990,0.790,0.650);w2=vec3(1.0,0.895,0.800);w3=vec3(1.0,0.985,0.960);
+    c0=vec3(0.385,0.580,0.930);c1=vec3(0.610,0.780,0.990);c2=vec3(0.910,0.955,1.0);c3=vec3(1.0);
+    w0=vec3(0.950,0.690,0.570);w1=vec3(1.0,0.760,0.590);w2=vec3(1.0,0.880,0.760);w3=vec3(1.0,0.985,0.960);
   }
 
   // Front to back. A crest strays under 0.845 from its place and a sheet is
@@ -121,15 +121,22 @@ vec3 field(vec2 px,out float edge){
         tone-=0.45*max(tone-0.56,0.0);
       }
       // The lit edge itself: a hairline and a faint bloom under it.
-      tone+=(0.10+0.48*lit)*exp(-dp/1.2)+0.10*lit/(1.0+sq(dp*0.14/size));
+      tone+=(0.12+0.85*lit)*exp(-dp/1.1)+0.13*lit/(1.0+sq(dp*0.14/size));
+      // Threads woven along it, finer and fainter the further down.
+      float along=0.5+0.5*sin(x*1.7+h.z+t*0.09);
+      for(int j=1;j<=4;j++){
+        float at=float(j)*(3.0+4.5*along)*size;
+        tone+=0.20*lit*along*exp(-sq((dp-at)/0.75))/float(j);
+        if(lit*along>0.06)edge=min(edge,abs(dp-at));
+      }
 
       // Copper only near crests that face it. Where cool turns into warm the
       // colour goes through pewter or pearl, not mauve.
-      float copper=smoothstep(0.0,0.95,warm*1.35*exp(-d*1.8));
+      float copper=smoothstep(0.10,0.78,warm*1.35*exp(-d*1.6));
       float between=4.0*copper*(1.0-copper);
       vec3 satin=ramp(tone,mix(c0,w0,copper),mix(c1,w1,copper),mix(c2,w2,copper),mix(c3,w3,copper));
       satin=dark
-        ?mix(satin,dot(satin,vec3(0.25,0.55,0.20))*vec3(1.02,1.0,0.98),0.65*between)
+        ?mix(satin,dot(satin,vec3(0.25,0.55,0.20))*vec3(1.10,0.98,1.04),0.45*between)
         :mix(satin,mix(vec3(0.800,0.840,0.900),vec3(1.0,0.990,0.975),smoothstep(0.0,0.7,tone)),0.75*between);
 
       // In light, shade gains colour rather than turning grey.
