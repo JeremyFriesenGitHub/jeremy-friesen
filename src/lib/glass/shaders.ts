@@ -64,10 +64,9 @@ void main(){
 
 /**
  * The background at full size. The silk is soft but for the edges of its
- * folds, so the small picture will do for most of it, enlarged with a cubic
- * B-spline (four reads, each between two pixels), which leaves no trace of
- * its grid. Only the pixels near an edge, one in five or six, are worked out
- * anew: as crisp as drawing it all, for a fraction of the work.
+ * folds, so the small picture, enlarged, will do for most of it. Only the
+ * pixels near an edge, about one in five, are worked out anew: as crisp as
+ * drawing it all, for a fraction of the work.
  */
 export const REFINE_FRAG = `${BACKDROP}
 uniform sampler2D u_tex;

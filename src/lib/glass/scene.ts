@@ -976,11 +976,16 @@ function runScene(
     // whatever moved since is mended when it is whole.
     if (before?.picture !== picture || whole(sheet))
       before = { picture, panes };
-    // The background must not move meanwhile, which only `flow` does, and the
-    // sheet on show has to last: a frame a step, and what the browser is ahead.
+    // Nothing must move meanwhile, neither the background, as only `flow` lets
+    // it, nor glass, which the sheet on show would leave behind. And that has
+    // to last: a frame a step, and what the browser is ahead.
     const room = speed < 0 ? above(live, scroll) : below(live, scroll);
     const wait = (STEPS - sheet.step) / 60 + 0.06;
-    const gently = turning && mode !== "flow" && room > Math.abs(speed) * wait;
+    const gently =
+      turning &&
+      mode !== "flow" &&
+      now > restless &&
+      room > Math.abs(speed) * wait;
     drawSheet(sheet, panes, picture, dark, scroll, part, gently);
     return true;
   };
@@ -1009,8 +1014,9 @@ function runScene(
     if (next === tier) return;
     tier = next;
     root.classList.toggle(STILL_CLASS, tier === TIERS.length);
-    // The spare takes it on, out of sight, and then takes over.
-    resize();
+    // The spare takes it on, out of sight, and then takes over. In a frame
+    // that finds the window resized, `choose` sees to both.
+    if (!resized()) resize();
   };
   /** Keeps an eye on how late the frames come, and draws less if need be. */
   const watch = (tick: number, now: number) => {
