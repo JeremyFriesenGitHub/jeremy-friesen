@@ -1,18 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2a5bff"/>
-      <stop offset="0.55" stop-color="#0e9aa7"/>
-      <stop offset="1" stop-color="#7c3aed"/>
+      <stop offset="0" stop-color="#3056a8"/>
+      <stop offset="1" stop-color="#14234f"/>
     </linearGradient>
     <linearGradient id="hi" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
-      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.05"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.24"/>
+      <stop offset="0.42" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
   </defs>
   <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#g)"/>
   <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#hi)"/>
   <rect x="2.5" y="2.5" width="59" height="59" rx="15.5" fill="none" stroke="#ffffff" stroke-opacity="0.35"/>
-  <text x="32" y="43" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="30" font-weight="700" fill="#ffffff" letter-spacing="-1">JF</text>
+  <!-- "JF" in Source Sans 3 Bold, as outlines: an icon can't load a font. -->
+  <path fill="#ffffff" d="M22.87 43.15Q20.61 43.15 19 42.2Q17.39 41.24 16.36 39.18L19.45 37.07Q19.92 37.97 20.71 38.46Q21.5 38.95 22.39 38.95Q23.83 38.95 24.53 38.1Q25.23 37.26 25.23 35.03V21.25H30.09V35.43Q30.09 37.56 29.32 39.31Q28.56 41.06 26.96 42.1Q25.36 43.15 22.87 43.15ZM34.06 42.75V21.25H47.64V25.32H38.93V30.31H46.37V34.39H38.93V42.75Z"/>
 </svg>
