@@ -69,8 +69,8 @@ export function Navbar() {
   }, []);
 
   // Slightly stronger shadow once the page has scrolled, and frosted glass
-  // while a `data-nav-frost` region (the hero's headline, the grid of
-  // screenshots) is under the bar: clear glass holds the links' contrast over
+  // while a `data-nav-frost` region (the hero's headline, a section's
+  // heading, the grid of screenshots) is under the bar: clear glass holds the links' contrast over
   // the background and the glass cards, but not with display type or an
   // arbitrary image on top of that.
   useEffect(() => {

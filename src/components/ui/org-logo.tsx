@@ -84,9 +84,11 @@ export function OrgLogo({
     <span
       aria-hidden="true"
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-xl ghost-tile text-sm font-semibold lit:bg-(--item-accent)/14 lit:text-(--item-accent)",
-        // Letters are for reading, so they aren't as faint as a mark.
-        !fallbackIcon && "[--ghost-ink:var(--muted-foreground)]",
+        "flex shrink-0 items-center justify-center rounded-xl ghost-tile text-sm font-semibold lit:bg-(--item-accent)/14",
+        // Letters are for reading: not as faint as a mark, nor in its colour.
+        fallbackIcon
+          ? "lit:text-(--item-accent)"
+          : "[--ghost-ink:var(--muted-foreground)] lit:text-foreground",
         !bare && "glass-pane",
         className,
       )}

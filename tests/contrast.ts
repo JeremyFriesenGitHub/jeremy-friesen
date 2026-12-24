@@ -18,6 +18,8 @@ interface Run {
   color: string;
   size: number;
   weight: number;
+  /** Its own opacity and that of everything it is in. */
+  opacity: number;
 }
 
 /** WCAG AAA: 7:1, or 4.5:1 for large text (24px, or 18.66px bold). */
@@ -39,14 +41,17 @@ export async function contrastInView(
   const { runs, clip } = await el.evaluate((root) => {
     const bar = document.querySelector('nav[aria-label="Primary"]');
     const over = bar?.getBoundingClientRect();
-    const shown = (e: Element) => {
+    // 0 for what isn't shown.
+    const opacityOf = (e: Element) => {
+      let opacity = 1;
       for (let n: Element | null = e; n; n = n.parentElement) {
         const s = getComputedStyle(n);
-        if (s.visibility === "hidden" || Number(s.opacity) < 0.05) return false;
+        if (s.visibility === "hidden") return 0;
         // Tailwind's sr-only.
-        if (s.position === "absolute" && n.clientWidth <= 1) return false;
+        if (s.position === "absolute" && n.clientWidth <= 1) return 0;
+        opacity *= Number(s.opacity);
       }
-      return true;
+      return opacity < 0.05 ? 0 : opacity;
     };
     const runs: Run[] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -74,7 +79,8 @@ export async function contrastInView(
             r.bottom > over.top - 4
           ),
       );
-      if (!boxes.length || !shown(parent)) continue;
+      const opacity = boxes.length ? opacityOf(parent) : 0;
+      if (!opacity) continue;
       const s = getComputedStyle(parent);
       for (const r of boxes)
         runs.push({
@@ -86,6 +92,7 @@ export async function contrastInView(
           color: s.color,
           size: parseFloat(s.fontSize),
           weight: Number(s.fontWeight),
+          opacity,
         });
     }
     const left = Math.floor(Math.min(...runs.map((r) => r.x)));
@@ -171,7 +178,8 @@ export async function contrastInView(
           }
         // Nothing to tell it from its background by.
         if (most < 12) return 1;
-        const [tr, tg, tb, a] = toRgba(run.color);
+        const [tr, tg, tb, alpha] = toRgba(run.color);
+        const a = alpha * run.opacity;
         const found: number[] = [];
         for (let y = 0; y < h; y++)
           for (let x = 0; x < w; x++) {

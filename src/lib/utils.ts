@@ -3,7 +3,7 @@ import { extendTailwindMerge } from "tailwind-merge";
 
 // Tailwind v4: a font size without a `/line-height` modifier doesn't undo an
 // earlier `leading-*`, so `cn("text-[11px] leading-none", "text-xs")` keeps
-// `leading-none` (the Chip relies on it). tailwind-merge 3.7.2+ treats the two
+// `leading-none` (so a section can set a Chip's text size). tailwind-merge 3.7.2+ treats the two
 // as conflicting again for v3 compatibility; the empty list opts out of that.
 const twMerge = extendTailwindMerge({
   override: { conflictingClassGroups: { "font-size": [] } },

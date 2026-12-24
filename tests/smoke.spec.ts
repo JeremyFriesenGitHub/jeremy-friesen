@@ -7,6 +7,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { createPace } from "../src/lib/glass/pace";
+import { cn } from "../src/lib/utils";
 import { contrastInView, worstContrast } from "./contrast";
 
 type Theme = "light" | "dark";
@@ -968,24 +969,10 @@ test("a clicked nav link keeps the pill while the page scrolls to its section", 
   await expect.poll(under).toBe(true);
 });
 
-test("chips keep their tight line height when a section sets their text size", async ({
-  page,
-}) => {
-  await openHome(page, "dark");
-  // `cn()` must not drop the Chip's `leading-none` for a section's classes.
-  const chips = page.locator(
-    "#experience span.glass-pill, #community span.glass-pill",
+test("a chip keeps its tight line height when a section sets its text size", () => {
+  expect(cn("text-xs leading-none", "text-[11px]")).toBe(
+    "leading-none text-[11px]",
   );
-  expect(await chips.count()).toBeGreaterThan(0);
-  const loose = await chips.evaluateAll((els) =>
-    els
-      .map((el) => {
-        const s = getComputedStyle(el);
-        return { text: el.textContent, lh: s.lineHeight, fs: s.fontSize };
-      })
-      .filter(({ lh, fs }) => lh !== fs),
-  );
-  expect(loose).toEqual([]);
 });
 
 test("every logo has a ghost mask", () => {
@@ -1260,9 +1247,13 @@ for (const theme of ["light", "dark"] as const) {
     const end = await page.evaluate(
       () => document.documentElement.scrollHeight - innerHeight,
     );
+    // One link of the bar is always hovered: with its pill it is harder to read.
+    const links = page.locator('nav[aria-label="Primary"] ul a');
+    const count = await links.count();
     // A screen at a time, less what the navbar covers.
-    for (let top = 0; ; top += height - 120) {
+    for (let top = 0, n = 0; ; top += height - 120, n++) {
       await page.evaluate((y) => scrollTo(0, y), Math.min(top, end));
+      await links.nth(n % count).hover();
       await page.waitForFunction(() =>
         [...document.querySelectorAll('[data-reveal="pending"]')].every((e) => {
           const r = e.getBoundingClientRect();
@@ -1309,14 +1300,18 @@ for (const theme of ["light", "dark"] as const) {
 
     // A ghost is decorative (the name is beside it), but a monogram is still
     // letters, and holds what other text does.
-    const monogram = await worstContrast(
-      page,
-      "#certifications .ghost-tile:not(:has(svg))",
-    );
-    expect(monogram, "a monogram was measured").not.toBeNull();
-    expect(monogram!.ratio, `ghost monogram (${theme})`).toBeGreaterThanOrEqual(
-      monogram!.need,
-    );
+    // It keeps to that when its card is hovered.
+    const monogram = "#certifications .ghost-tile:not(:has(svg))";
+    for (const state of ["at rest", "hovered"]) {
+      // Forced: the card's link lies over it.
+      if (state === "hovered") await page.hover(monogram, { force: true });
+      const result = await worstContrast(page, monogram);
+      expect(result, "a monogram was measured").not.toBeNull();
+      expect(
+        result!.ratio,
+        `ghost monogram ${state} (${theme})`,
+      ).toBeGreaterThanOrEqual(result!.need);
+    }
   });
 
   test(`nav links stay readable over the project screenshots (${theme})`, async ({
@@ -1379,8 +1374,8 @@ for (const theme of ["light", "dark"] as const) {
       // The probe must not have moved the page off the row being measured.
       expect(await page.evaluate(() => Math.round(scrollY))).toBe(top);
 
-      // Hovered, the section's own link is the hardest case: its pill and
-      // the bar's glow both sit between the text and the glass.
+      // Hovered, the section's own link is the hardest case: its pill (and in
+      // light the bar's glow) sits between the text and the glass.
       const link = 'nav[aria-label="Primary"] ul a[href="#projects"]';
       await page.hover(link);
       const hovered = await worstContrast(page, link);

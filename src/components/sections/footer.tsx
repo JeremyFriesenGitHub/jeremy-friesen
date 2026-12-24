@@ -59,7 +59,7 @@ const hops = {
 } as const;
 
 const hopClass =
-  "inline-flex size-11 items-center justify-center rounded-full transition-colors hover:text-foreground";
+  "inline-flex size-11 shrink-0 items-center justify-center rounded-full transition-colors hover:text-foreground";
 
 function HopLink({ dir }: { dir: keyof typeof hops }) {
   const { icon, label } = hops[dir];
@@ -89,7 +89,7 @@ function Webring({ className }: { className?: string }) {
         href={webring}
         target="_blank"
         rel="noopener noreferrer"
-        className="group inline-flex h-11 items-center gap-1.5 rounded-full px-1 text-sm font-medium transition-colors hover:text-foreground"
+        className="group inline-flex h-11 items-center gap-1.5 rounded-full text-sm font-medium transition-colors hover:text-foreground sm:px-1"
       >
         <span className="relative size-4 shrink-0">
           <span
@@ -143,7 +143,11 @@ export function Footer() {
             )}
             <ul className="mt-2">
               <li>
-                <a href={`mailto:${contact.email}`} className={linkClass}>
+                <a
+                  href={`mailto:${contact.email}`}
+                  // One long word: it breaks if its reader spaces text out.
+                  className={cn(linkClass, "wrap-anywhere")}
+                >
                   <Icon name="mail" size={14} />
                   {contact.email}
                 </a>

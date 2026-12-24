@@ -149,6 +149,7 @@
   --glass-clear-hi: rgba(255, 255, 255, 0.95);
   /* Text passes through it on its way under the bar. */
   --glass-clear-shadow: rgba(24, 44, 110, 0.22);
+  --glass-clear-glow: rgba(255, 255, 255, 0.85);
   --glass-rim: rgba(255, 255, 255, 1);
   --glass-edge: rgba(255, 255, 255, 0.72);
   --glass-hi: rgba(255, 255, 255, 1);
@@ -204,14 +205,16 @@
   /* The navbar's clear glass is page-tinted too: its links sit directly over
      the lit crests. A white screenshot needs more: -frost is added while one
      is under the bar, which holds 7:1 over white, including on the active
-     link while it is hovered (its pill and the bar's glow both lighten it). */
-  --glass-clear-from: rgba(6, 14, 44, 0.54);
-  --glass-clear-to: rgba(6, 14, 44, 0.46);
+     link while it is hovered (its pill lightens it). */
+  --glass-clear-from: rgba(6, 14, 44, 0.62);
+  --glass-clear-to: rgba(6, 14, 44, 0.56);
   --glass-clear-frost: rgba(8, 9, 14, 0.78);
   --glass-clear-sheen: rgba(255, 255, 255, 0.07);
   --glass-clear-edge: rgba(255, 255, 255, 0.14);
   --glass-clear-hi: rgba(255, 255, 255, 0.22);
   --glass-clear-shadow: rgba(0, 0, 0, 0.5);
+  /* No glow under the pointer: with the pill it would wash the link out. */
+  --glass-clear-glow: transparent;
   --glass-rim: rgba(255, 255, 255, 0.8);
   --glass-edge: rgba(255, 255, 255, 0.13);
   --glass-hi: rgba(255, 255, 255, 0.28);
@@ -241,6 +244,8 @@
     scroll-behavior: smooth;
     /* Clears the fixed navbar, for links to a section and for keyboard focus. */
     scroll-padding-top: 6rem;
+    /* And the ring around whatever is focused, from the window's edge. */
+    scroll-padding-bottom: 1rem;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
@@ -451,6 +456,7 @@
   --glass-edge: var(--glass-clear-edge);
   --glass-hi: var(--glass-clear-hi);
   --glass-shadow: var(--glass-clear-shadow);
+  --glass-glow: var(--glass-clear-glow);
   background:
     linear-gradient(180deg, var(--glass-clear-sheen), transparent 60%),
     linear-gradient(135deg, var(--glass-from), var(--glass-to));
@@ -797,8 +803,10 @@ html.gl-glass .glass-pane.glass {
     --muted-foreground: #3f3f4a;
     --card: #ffffff;
     --border: #d4d4dc;
-    --primary-strong: #1e3a8a;
+    --primary: #1f3f8c;
+    --primary-strong: #1a2c5e;
     --ghost-ink: rgba(0, 0, 0, 0.6);
+    --halo-ink: 255 255 255;
     --halo: none;
     --halo-small: none;
   }
