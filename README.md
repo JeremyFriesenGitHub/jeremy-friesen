@@ -28,6 +28,7 @@ npm run build      # production build
 npm run preview    # build, then serve the production build
 npm run test:smoke # Playwright against the production build (run `npm run build` first)
 npm run still      # redraw the fallback image after changing the background
+npm run share-images # redraw the icons and the link preview after a change of look
 npm run format:write
 ```
 
@@ -90,7 +91,7 @@ All copy and links live in `src/data/`:
 - **Search:** the title and description come from `meta` in `src/data/copy.ts`.
   `src/app/sitemap.ts` and `src/app/robots.ts` serve `/sitemap.xml` and
   `/robots.txt`, `src/app/page.tsx` carries the structured data (site, profile
-  page, person), and `opengraph-image.png` in `src/app` is the link preview.
+  page, person), and `opengraph-image.jpg` in `src/app` is the link preview.
 
 ## Project structure
 

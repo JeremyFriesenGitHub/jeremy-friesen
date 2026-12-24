@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "preview": "next build && next start",
+    "share-images": "node scripts/share-images.mjs",
     "start": "next start",
     "still": "node scripts/still.mjs",
     "typecheck": "tsc --noEmit",
