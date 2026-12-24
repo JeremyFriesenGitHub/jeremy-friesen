@@ -7,7 +7,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { createPace } from "../src/lib/glass/pace";
-import { requiredRatio, worstContrast } from "./contrast";
+import { contrastInView, worstContrast } from "./contrast";
 
 type Theme = "light" | "dark";
 
@@ -203,7 +203,8 @@ test("the navbar frosts when the grid grows under it without a scroll", async ({
   await expect(frost).toHaveCSS("opacity", "0");
   const before = await page.evaluate(() => scrollY);
 
-  await button.focus();
+  // Tabbing to it would bring it out from under the bar first.
+  await button.evaluate((b) => b.focus({ preventScroll: true }));
   await page.keyboard.press("Enter");
   await expect(button).toHaveCount(0);
   expect(await page.evaluate(() => scrollY)).toBe(before);
@@ -223,7 +224,11 @@ test("the navbar fits its links from tablet width up", async ({ page }) => {
         return {
           links: links.length,
           tallest: Math.max(
-            ...links.map((a) => a.getBoundingClientRect().height),
+            ...links.map((a) => {
+              const text = document.createRange();
+              text.selectNodeContents(a);
+              return text.getBoundingClientRect().height;
+            }),
           ),
           // The pill hugs its content up to the viewport less its margins.
           spare: innerWidth - 24 - nav.getBoundingClientRect().width,
@@ -231,7 +236,7 @@ test("the navbar fits its links from tablet width up", async ({ page }) => {
         };
       });
     expect(fit.links, `links shown at ${width}px`).toBeGreaterThan(0);
-    expect(fit.tallest, `no link wraps at ${width}px`).toBeLessThan(40);
+    expect(fit.tallest, `no link wraps at ${width}px`).toBeLessThan(30);
     expect(fit.clipped, `nothing is clipped at ${width}px`).toBeLessThanOrEqual(
       0,
     );
@@ -280,7 +285,9 @@ test("each certification links to its credential and the navbar reaches the sect
   // On a short screen the footer fills the view at the bottom of the page and
   // the section is behind the bar, so nothing is current.
   await page.setViewportSize({ width: 932, height: 430 });
-  await page.evaluate(() => scrollTo(0, document.body.scrollHeight - 650));
+  await page
+    .locator("#certifications")
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
   await expect(navLink).toHaveAttribute("aria-current", "location");
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await expect(
@@ -313,7 +320,7 @@ test("the navbar keeps its logo under a content blocker and has no divider", asy
 });
 
 for (const theme of ["dark", "light"] as const) {
-  test(`the JF logo's letters hold 4.5:1 in the bar and the footer (${theme})`, async ({
+  test(`the JF logo's letters hold AAA contrast in the bar and the footer (${theme})`, async ({
     page,
   }) => {
     await openHome(page, theme, { paused: true });
@@ -323,8 +330,8 @@ for (const theme of ["dark", "light"] as const) {
         `${where} a[href="#top"] > span:first-child`,
       );
       expect(result, `the logo in ${where} was measured`).not.toBeNull();
-      expect(result!.p5, `the logo in ${where}`).toBeGreaterThanOrEqual(
-        requiredRatio(result!.size, result!.weight),
+      expect(result!.ratio, `the logo in ${where}`).toBeGreaterThanOrEqual(
+        result!.need,
       );
     }
   });
@@ -341,11 +348,12 @@ test("the effects toggle pauses the background and the choice persists", async (
     "reduced",
   );
   // The hero's loops hold still with it.
-  for (const loop of ["h1 .text-liquid-animate", "#top .animate-nudge"])
+  for (const loop of ["#top .animate-float", "#top .animate-nudge"])
     await expect
       .poll(() =>
         page
           .locator(loop)
+          .first()
           .evaluate((e) => getComputedStyle(e).animationPlayState),
       )
       .toBe("paused");
@@ -543,8 +551,8 @@ for (const theme of ["dark", "light"] as const) {
     ]) {
       const result = await worstContrast(page, selector);
       expect(result, `probe ${selector} found text`).not.toBeNull();
-      expect(result!.p5, `${selector} (${theme})`).toBeGreaterThanOrEqual(
-        requiredRatio(result!.size, result!.weight),
+      expect(result!.ratio, `${selector} (${theme})`).toBeGreaterThanOrEqual(
+        result!.need,
       );
     }
   });
@@ -901,9 +909,9 @@ test("the hero's looping animations hold still while it is out of view", async (
     content: "html { scroll-behavior: auto !important }",
   });
   const hero = page.locator("#top");
-  const shimmer = page.locator("h1 .text-liquid-animate");
+  const tile = page.locator("#top .animate-float").first();
   const state = () =>
-    shimmer.evaluate((e) => getComputedStyle(e).animationPlayState);
+    tile.evaluate((e) => getComputedStyle(e).animationPlayState);
   await expect.poll(state).toBe("running");
   await page.evaluate(() =>
     document.querySelector("#projects")!.scrollIntoView(),
@@ -964,10 +972,9 @@ test("chips keep their tight line height when a section sets their text size", a
   page,
 }) => {
   await openHome(page, "dark");
-  // Experience and Community pass `text-xs` / `text-[11px]` to the Chip;
-  // `cn()` must not drop the Chip's `leading-none` for it.
+  // `cn()` must not drop the Chip's `leading-none` for a section's classes.
   const chips = page.locator(
-    "#experience span.glass-pill.font-mono, #community span.glass-pill.font-mono",
+    "#experience span.glass-pill, #community span.glass-pill",
   );
   expect(await chips.count()).toBeGreaterThan(0);
   const loose = await chips.evaluateAll((els) =>
@@ -1106,8 +1113,10 @@ test("the footer links the email address and the phone number", async ({
     links
       .filter((a) => {
         const icon = a.querySelector("svg");
+        const text = document.createRange();
+        text.selectNodeContents(a);
         return (
-          a.getBoundingClientRect().height > 30 ||
+          text.getBoundingClientRect().height > 30 ||
           (icon !== null && icon.getBoundingClientRect().width < 13.9)
         );
       })
@@ -1165,7 +1174,7 @@ test("the footer carries the 613 Webring, which finds this site by its origin", 
         (e) => e.getBoundingClientRect(),
       );
       return {
-        copyLines: Math.round(copy!.height / 16),
+        copyLines: Math.round(copy!.height / 24),
         ringHeight: ringBox!.height,
         spill: ringBox!.right - bar.right,
         oneRow:
@@ -1179,7 +1188,7 @@ test("the footer carries the 613 Webring, which finds this site by its origin", 
       };
     });
     expect(layout.copyLines, `copyright lines at ${width}px`).toBe(1);
-    expect(layout.ringHeight, `ring height at ${width}px`).toBeLessThan(44);
+    expect(layout.ringHeight, `ring height at ${width}px`).toBeLessThan(50);
     expect(layout.spill, `ring spill at ${width}px`).toBeLessThanOrEqual(0);
     expect(layout.oneRow, `one row at ${width}px`).toBe(width >= 1024);
     if (width >= 1024)
@@ -1233,35 +1242,44 @@ test("every profile is linked from the bar, the phone menu and the footer", asyn
 });
 
 for (const theme of ["light", "dark"] as const) {
-  test(`body text stays readable over the background (${theme})`, async ({
+  test(`every piece of text holds WCAG AAA contrast (${theme})`, async ({
     page,
   }) => {
-    await openHome(page, theme);
+    test.setTimeout(150_000);
+    await openHome(page, theme, { paused: true });
     await page.addStyleTag({
       content:
-        "html { scroll-behavior: auto !important } * { animation: none !important; transition: none !important }",
+        "html { scroll-behavior: auto !important } *, *::before, *::after { animation: none !important; transition: none !important }",
     });
-    const probes = [
-      "#top > div.relative > p",
-      'nav[aria-label="Primary"] ul',
-      "#experience p.text-muted-foreground",
-      // Accent-coloured copy on glass (--item-ink): an employer, an award.
-      "#experience h3 + p",
-      "#hackathons h3 ~ p.font-medium",
-      "#community li span.text-sm",
-      "#hackathons p.text-muted-foreground",
-      "#certifications p.text-muted-foreground",
-      'nav[aria-label="613 Webring"]',
-    ];
-    for (const selector of probes) {
-      const result = await worstContrast(page, selector);
-      expect(result, `probe ${selector} found text`).not.toBeNull();
-      const need = requiredRatio(result!.size, result!.weight);
-      expect(
-        result!.p5,
-        `${selector} (${theme}) holds ${need}:1`,
-      ).toBeGreaterThanOrEqual(need);
+    await page.getByRole("button", { name: /Show \d+ more projects/ }).click();
+    await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+
+    const short = new Set<string>();
+    let measured = 0;
+    const { height } = page.viewportSize()!;
+    const end = await page.evaluate(
+      () => document.documentElement.scrollHeight - innerHeight,
+    );
+    // A screen at a time, less what the navbar covers.
+    for (let top = 0; ; top += height - 120) {
+      await page.evaluate((y) => scrollTo(0, y), Math.min(top, end));
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll('[data-reveal="pending"]')].every((e) => {
+          const r = e.getBoundingClientRect();
+          return r.bottom < 0 || r.top > innerHeight * 0.8;
+        }),
+      );
+      // The scene has followed.
+      await page.waitForTimeout(250);
+      for (const { text, ratio, need } of await contrastInView(page)) {
+        measured++;
+        if (ratio < need)
+          short.add(`${text}: ${ratio.toFixed(2)}, needs ${need}`);
+      }
+      if (top >= end) break;
     }
+    expect(measured, "text was found all the way down").toBeGreaterThan(200);
+    expect([...short], `text short of AAA (${theme})`).toEqual([]);
   });
 
   test(`logos are ghosts until their card is hovered, and stay readable (${theme})`, async ({
@@ -1289,14 +1307,16 @@ for (const theme of ["light", "dark"] as const) {
     await page.mouse.move(0, 0);
     await expect(logo).toHaveCSS("opacity", "0");
 
-    // A ghost is decorative (the name is beside it), but it should still
-    // read: a monogram holds 3:1, the bar for graphics.
+    // A ghost is decorative (the name is beside it), but a monogram is still
+    // letters, and holds what other text does.
     const monogram = await worstContrast(
       page,
       "#certifications .ghost-tile:not(:has(svg))",
     );
     expect(monogram, "a monogram was measured").not.toBeNull();
-    expect(monogram!.p5, `ghost monogram (${theme})`).toBeGreaterThanOrEqual(3);
+    expect(monogram!.ratio, `ghost monogram (${theme})`).toBeGreaterThanOrEqual(
+      monogram!.need,
+    );
   });
 
   test(`nav links stay readable over the project screenshots (${theme})`, async ({
@@ -1304,7 +1324,7 @@ for (const theme of ["light", "dark"] as const) {
   }) => {
     // The background holds a still frame, as with the site's own toggle:
     // drawing it in software took this past its minute on a busy CI runner.
-    // The links over the moving one are a probe in the test above.
+    // The links over the background itself are in the test above.
     await openHome(page, theme, { paused: true });
     await expect(page.locator("html")).toHaveClass(/reduce-effects/);
     await page.addStyleTag({
@@ -1353,22 +1373,22 @@ for (const theme of ["light", "dark"] as const) {
       const result = await worstContrast(page, 'nav[aria-label="Primary"] ul');
       expect(result, "the nav links were measured").not.toBeNull();
       expect(
-        result!.p5,
-        `nav links at scrollY ${top} (${theme}) hold 4.5:1`,
-      ).toBeGreaterThanOrEqual(requiredRatio(result!.size, result!.weight));
+        result!.ratio,
+        `nav links at scrollY ${top} (${theme})`,
+      ).toBeGreaterThanOrEqual(result!.need);
       // The probe must not have moved the page off the row being measured.
       expect(await page.evaluate(() => Math.round(scrollY))).toBe(top);
 
-      // Hovered, the section's own link is the hardest case: its pill, its
-      // hover fill and the bar's glow all sit between the text and the glass.
+      // Hovered, the section's own link is the hardest case: its pill and
+      // the bar's glow both sit between the text and the glass.
       const link = 'nav[aria-label="Primary"] ul a[href="#projects"]';
       await page.hover(link);
       const hovered = await worstContrast(page, link);
       expect(hovered, "the hovered link was measured").not.toBeNull();
       expect(
-        hovered!.p5,
-        `hovered Projects link at scrollY ${top} (${theme}) holds 4.5:1`,
-      ).toBeGreaterThanOrEqual(requiredRatio(hovered!.size, hovered!.weight));
+        hovered!.ratio,
+        `hovered Projects link at scrollY ${top} (${theme})`,
+      ).toBeGreaterThanOrEqual(hovered!.need);
       await page.mouse.move(0, 700);
     }
   });

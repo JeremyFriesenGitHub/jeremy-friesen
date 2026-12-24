@@ -28,10 +28,8 @@ export default function NotFound() {
           outerClassName="w-full max-w-lg"
           className="p-8 text-center sm:p-10"
         >
-          <p className="font-mono text-xs font-semibold tracking-[0.22em] text-primary-strong uppercase">
-            404
-          </p>
-          <h1 className="mt-3 text-3xl font-bold tracking-tight text-balance sm:text-4xl">
+          <p className="text-base font-semibold text-primary-strong">404</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.01em] text-balance sm:text-4xl">
             Page not found
           </h1>
           {copy.notFound.body && (

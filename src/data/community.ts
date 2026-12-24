@@ -1,3 +1,5 @@
+import { accents, type Accent } from "~/data/accents";
+
 export type CommunityIcon = "brain" | "plane" | "keyboard" | "users";
 
 export interface CommunityRole {
@@ -12,7 +14,7 @@ export interface CommunityRole {
   /** TODO: Jeremy to write. Hidden while empty. */
   highlights: string[];
   icon: CommunityIcon;
-  accent: { dark: string; light: string };
+  accent: Accent;
 }
 
 /** Clubs and teams, sourced from the resume and GitHub activity. */
@@ -28,7 +30,7 @@ export const communityRoles: CommunityRole[] = [
     ],
     highlights: [],
     icon: "brain",
-    accent: { dark: "#9ba4ff", light: "#3730a3" },
+    accent: accents.dusk,
   },
   {
     org: "Blackbird UAV",
@@ -41,7 +43,7 @@ export const communityRoles: CommunityRole[] = [
     ],
     highlights: [],
     icon: "plane",
-    accent: { dark: "#67d2ff", light: "#0b5f8a" },
+    accent: accents.lake,
   },
   {
     org: "cuHacking",
@@ -54,7 +56,7 @@ export const communityRoles: CommunityRole[] = [
     ],
     highlights: [],
     icon: "keyboard",
-    accent: { dark: "#b08cff", light: "#5b21b6" },
+    accent: accents.heather,
   },
   {
     org: "Carleton Computer Science Society",
@@ -67,6 +69,6 @@ export const communityRoles: CommunityRole[] = [
     ],
     highlights: [],
     icon: "users",
-    accent: { dark: "#5eead4", light: "#0f766e" },
+    accent: accents.spruce,
   },
 ];

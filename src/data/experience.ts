@@ -1,3 +1,5 @@
+import { accents, type Accent } from "~/data/accents";
+
 export interface Experience {
   title: string;
   company: string;
@@ -8,8 +10,7 @@ export interface Experience {
   date: string;
   /** TODO: Jeremy to write. Hidden while empty. */
   highlights: string[];
-  color: string;
-  colorLight: string;
+  accent: Accent;
 }
 
 export const experiences: Experience[] = [
@@ -21,8 +22,7 @@ export const experiences: Experience[] = [
     country: "Canada",
     date: "May 2026 - Present",
     highlights: [],
-    color: "#9ba4ff",
-    colorLight: "#3730a3",
+    accent: accents.dusk,
   },
   {
     title: "Cloud & IT Analyst Intern",
@@ -32,8 +32,7 @@ export const experiences: Experience[] = [
     country: "Canada",
     date: "Sep 2024 - Aug 2025",
     highlights: [],
-    color: "#67d2ff",
-    colorLight: "#0b5f8a",
+    accent: accents.lake,
   },
   {
     title: "Data Science Intern",
@@ -43,7 +42,6 @@ export const experiences: Experience[] = [
     country: "Canada",
     date: "May 2024 - Aug 2024",
     highlights: [],
-    color: "#6ee7b7",
-    colorLight: "#047857",
+    accent: accents.moss,
   },
 ];

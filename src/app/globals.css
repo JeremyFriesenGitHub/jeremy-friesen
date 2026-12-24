@@ -17,11 +17,22 @@
 
 @theme inline {
   --font-sans:
-    var(--font-geist), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
-    Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono:
-    var(--font-plex-mono), ui-monospace, SFMono-Regular, Menlo, Consolas,
-    monospace;
+    var(--font-source-sans), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Source Sans is drawn smaller than most faces, so each step is about a
+     pixel up from Tailwind's, and every one keeps lines 1.5 apart (WCAG
+     1.4.8). */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.4375rem;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.625rem;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.8125rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 2.0625rem;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -32,17 +43,12 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-strong: var(--primary-strong);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-tertiary: var(--tertiary);
-  --color-success: var(--success);
   --color-border: var(--border);
   --color-ring: var(--ring);
 
   --animate-float: float 9s ease-in-out infinite;
   --animate-fade-up: fade-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-menu-in: menu-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-shimmer: shimmer 9s linear infinite;
   --animate-nudge: nudge 2.2s ease-in-out infinite;
 
   @keyframes float {
@@ -74,11 +80,6 @@
       transform: translate3d(0, 0, 0) scale(1);
     }
   }
-  @keyframes shimmer {
-    to {
-      background-position: 200% center;
-    }
-  }
   @keyframes nudge {
     0%,
     100% {
@@ -92,30 +93,43 @@
 
 /* ---------------------------------------------------------------------------
  * Design tokens. The palette is the background's (lib/glass/field.ts): ink
- * blues with a little copper where the light turns warm.
+ * blues with a little copper where the light turns warm. Text is one ink per
+ * theme and a softer second, with a single accent; the cards' own colours
+ * (src/data/accents.ts) are for marks and tints, never for reading.
+ *
+ * Every text colour holds WCAG AAA (1.4.6): 7:1, or 4.5:1 for large type.
+ * On glass that rests on the brightness the panes are held to (`readable` in
+ * lib/glass/shaders.ts), on the navbar on its tint, and on the bare
+ * background on --halo. Change any of them and run the smoke tests, which
+ * measure the glyphs.
  * ------------------------------------------------------------------------ */
 :root {
   color-scheme: light;
 
   --background: #eef3fc;
-  --foreground: #0c0c14;
+  --foreground: #14161d;
   --muted: #e9e9f0;
-  /* Muted copy sits straight on the background: dark enough for 4.5:1 over
-     its deepest folds, checked by the per-glyph contrast probe. */
-  --muted-foreground: #23263a;
+  --muted-foreground: #2a2e3a;
   --card: rgba(255, 255, 255, 0.55);
-  --card-foreground: #0c0c14;
-  /* Primary colours, all blue here: copper on this light goes brown. */
-  --primary: #1746c4;
+  --card-foreground: #14161d;
+  /* The accent, blue-black ink here: copper on this light goes brown.
+     --primary is for large type, --primary-strong for text of any size. */
+  --primary: #1f3f8c;
   --primary-foreground: #ffffff;
-  /* Text-safe primary: holds 4.5:1 over the deepest folds. */
-  --primary-strong: #071b63;
-  --accent: #0b2f9c;
-  --accent-foreground: #ffffff;
-  --tertiary: #1f62e0;
-  --success: #15803d;
-  --border: rgba(12, 12, 20, 0.1);
-  --ring: #1746c4;
+  --primary-strong: #1a2c5e;
+  --border: rgba(20, 22, 29, 0.14);
+  --ring: #14161d;
+  /* Behind type that sits straight on the background: a breath of the page
+     colour, which keeps a dark fold or a bright crest off the letters.
+     Small type has thin strokes, which cast less of it, and needs more. */
+  --halo-ink: 238 243 252;
+  --halo:
+    0 0 2px rgb(var(--halo-ink) / 0.6), 0 0 10px rgb(var(--halo-ink) / 0.6),
+    0 0 28px rgb(var(--halo-ink) / 0.6);
+  --halo-small:
+    0 0 2px rgb(var(--halo-ink) / 0.9), 0 0 5px rgb(var(--halo-ink) / 0.9),
+    0 0 10px rgb(var(--halo-ink) / 0.9), 0 0 20px rgb(var(--halo-ink) / 0.8),
+    0 0 36px rgb(var(--halo-ink) / 0.8);
 
   /* Glass made with CSS: the navbar and the phone menu, which page content
      passes under, and every panel where the scene can't draw them (see
@@ -124,16 +138,17 @@
   --glass-from: rgba(255, 255, 255, 0.62);
   --glass-to: rgba(255, 255, 255, 0.4);
   /* A thin film: the background shows through, and the links (full-strength
-     foreground) stay well past 4.5:1 over its folds. A dark screenshot is
-     more than it can lift, so the navbar lays -frost on top while one passes
-     under the bar (see navbar.tsx), which holds 4.5:1 over black. */
-  --glass-clear-from: rgba(255, 255, 255, 0.34);
-  --glass-clear-to: rgba(255, 255, 255, 0.24);
-  --glass-clear-frost: rgba(255, 255, 255, 0.38);
+     foreground) hold 7:1 over its folds. A dark screenshot is more than it
+     can lift, so the navbar lays -frost on top while one passes under the bar
+     (see navbar.tsx), which holds 7:1 over black. */
+  --glass-clear-from: rgba(255, 255, 255, 0.38);
+  --glass-clear-to: rgba(255, 255, 255, 0.3);
+  --glass-clear-frost: rgba(255, 255, 255, 0.55);
   --glass-clear-sheen: rgba(255, 255, 255, 0.35);
   --glass-clear-edge: rgba(255, 255, 255, 0.6);
   --glass-clear-hi: rgba(255, 255, 255, 0.95);
-  --glass-clear-shadow: rgba(24, 44, 110, 0.3);
+  /* Text passes through it on its way under the bar. */
+  --glass-clear-shadow: rgba(24, 44, 110, 0.22);
   --glass-rim: rgba(255, 255, 255, 1);
   --glass-edge: rgba(255, 255, 255, 0.72);
   --glass-hi: rgba(255, 255, 255, 1);
@@ -154,27 +169,33 @@
   --glass-tile-to: rgba(255, 255, 255, 0.12);
   --glass-blur: 16px;
   /* Ghost marks: logos and icons as a see-through tint of the text. */
-  --ghost-ink: rgba(12, 12, 20, 0.6);
+  --ghost-ink: rgba(20, 22, 29, 0.66);
 }
 
 .dark {
   color-scheme: dark;
 
   --background: #070b17;
-  --foreground: #f3f3f8;
+  --foreground: #f6f3ee;
   --muted: #141a2b;
-  --muted-foreground: #e8eaf4;
+  --muted-foreground: #e3dfd7;
   --card: rgba(255, 255, 255, 0.05);
-  --card-foreground: #f3f3f8;
-  --primary: #8db1ff;
-  --primary-foreground: #04102a;
-  --primary-strong: #cfdcff;
-  --accent: #e6eeff;
-  --accent-foreground: #04102a;
-  --tertiary: #ffb48c;
-  --success: #4ade80;
-  --border: rgba(255, 255, 255, 0.1);
-  --ring: #8db1ff;
+  --card-foreground: #f6f3ee;
+  /* The copper of the lit folds, as pale as sand. */
+  --primary: #f3c7a0;
+  --primary-foreground: #14161d;
+  --primary-strong: #f6dcc4;
+  --border: rgba(246, 243, 238, 0.14);
+  --ring: #f6f3ee;
+  --halo-ink: 7 11 23;
+  --halo:
+    0 0 2px rgb(var(--halo-ink) / 0.7), 0 0 10px rgb(var(--halo-ink) / 0.7),
+    0 0 28px rgb(var(--halo-ink) / 0.7);
+  /* The crests are hairlines of near white, so this one is denser. */
+  --halo-small:
+    0 0 1px rgb(var(--halo-ink)), 0 0 3px rgb(var(--halo-ink)),
+    0 0 6px rgb(var(--halo-ink)), 0 0 10px rgb(var(--halo-ink) / 0.9),
+    0 0 20px rgb(var(--halo-ink) / 0.9), 0 0 36px rgb(var(--halo-ink) / 0.8);
 
   /* Dark glass is tinted with the page colour, not white: copy inside must
      not depend on which fold is passing behind it. */
@@ -182,12 +203,11 @@
   --glass-to: rgba(7, 11, 23, 0.5);
   /* The navbar's clear glass is page-tinted too: its links sit directly over
      the lit crests. A white screenshot needs more: -frost is added while one
-     is under the bar, which holds 4.5:1 over white, including on the active
-     link while it is hovered (its pill, hover fill and the bar's glow all
-     lighten it). */
-  --glass-clear-from: rgba(6, 14, 44, 0.42);
-  --glass-clear-to: rgba(6, 14, 44, 0.34);
-  --glass-clear-frost: rgba(8, 8, 13, 0.58);
+     is under the bar, which holds 7:1 over white, including on the active
+     link while it is hovered (its pill and the bar's glow both lighten it). */
+  --glass-clear-from: rgba(6, 14, 44, 0.54);
+  --glass-clear-to: rgba(6, 14, 44, 0.46);
+  --glass-clear-frost: rgba(8, 9, 14, 0.78);
   --glass-clear-sheen: rgba(255, 255, 255, 0.07);
   --glass-clear-edge: rgba(255, 255, 255, 0.14);
   --glass-clear-hi: rgba(255, 255, 255, 0.22);
@@ -209,7 +229,7 @@
   --glass-tile-from: rgba(255, 255, 255, 0.05);
   --glass-tile-to: rgba(255, 255, 255, 0.01);
   --glass-blur: 18px;
-  --ghost-ink: rgba(243, 243, 248, 0.62);
+  --ghost-ink: rgba(246, 243, 238, 0.68);
 }
 
 @layer base {
@@ -219,6 +239,8 @@
 
   html {
     scroll-behavior: smooth;
+    /* Clears the fixed navbar, for links to a section and for keyboard focus. */
+    scroll-padding-top: 6rem;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
@@ -555,40 +577,16 @@
   }
 }
 
-/* Gradient text. Static by default; add text-liquid-animate for the slow shimmer
-   (a repaint-only animation, so it is reserved for the hero surname). */
-@utility text-liquid {
-  /* Plain gradient first; the oklab one below replaces it where supported,
-     so unsupported browsers never drop the background and lose the text.
-     oklab goes from blue to copper through pale silk; oklch would go the
-     long way round, through pink. */
-  background-image: linear-gradient(
-    100deg,
-    var(--primary) 0%,
-    var(--accent) 35%,
-    var(--tertiary) 55%,
-    var(--accent) 75%,
-    var(--primary) 100%
-  );
-  background-image: linear-gradient(
-    100deg in oklab,
-    var(--primary) 0%,
-    var(--accent) 35%,
-    var(--tertiary) 55%,
-    var(--accent) 75%,
-    var(--primary) 100%
-  );
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-}
-
-@utility text-liquid-animate {
-  /* In steps: each one paints the big name again, and twelve a second look
-     no different from sixty. */
-  animation: shimmer 9s steps(108) infinite;
+/* For type that sits straight on the moving background (see --halo). */
+@utility on-scene {
+  text-shadow: var(--halo);
+  & p {
+    text-shadow: var(--halo-small);
+  }
+  &:is(svg) {
+    filter: drop-shadow(0 0 1px rgb(var(--halo-ink)))
+      drop-shadow(0 0 4px rgb(var(--halo-ink)));
+  }
 }
 
 /* Hides the native scrollbar gutter jump on horizontal chip rows. */
@@ -600,18 +598,15 @@
 }
 
 @layer components {
-  /* Per-item accent colour. Components set --accent-light/--accent-dark inline
-     and children read --item-accent, so no JS needs to know the theme. */
+  /* Per-item accent colour, for marks, dots and tints: text uses
+     text-primary-strong whatever card it is on. Components set
+     --accent-light/--accent-dark inline and children read --item-accent, so
+     no JS needs to know the theme. */
   .accent-scope {
     --item-accent: var(--accent-light, var(--primary));
-    /* The accent as text: pulled toward the page's text colour, so it holds
-       4.5:1 on glass whatever is passing behind it. Fills, dots and
-       tints keep the accent itself. */
-    --item-ink: color-mix(in oklab, var(--item-accent) 66%, black);
   }
   .dark .accent-scope {
     --item-accent: var(--accent-dark, var(--primary));
-    --item-ink: color-mix(in oklab, var(--item-accent) 48%, white);
   }
 
   /* Scroll reveal (see components/ui/reveal.tsx). Hidden only once JS has
@@ -777,14 +772,13 @@ html.gl-glass .glass-pane.glass {
    theirs too. Paused rather than removed: a tile's tilt lives in its
    keyframes, so removing the animation would stand it upright. So do they
    where the scene stands still because it would hold up the page. */
-:is(.reduce-effects, .still-scene)
-  :is(.animate-float, .animate-nudge, .text-liquid-animate) {
+:is(.reduce-effects, .still-scene) :is(.animate-float, .animate-nudge) {
   animation-play-state: paused;
 }
 
 /* Out of view (see components/ui/pausing-section.tsx), the loops hold where
    they are and pick up again on the way back. */
-[data-offscreen] :is(.animate-float, .animate-nudge, .text-liquid-animate) {
+[data-offscreen] :is(.animate-float, .animate-nudge) {
   animation-play-state: paused;
 }
 
@@ -805,6 +799,8 @@ html.gl-glass .glass-pane.glass {
     --border: #d4d4dc;
     --primary-strong: #1e3a8a;
     --ghost-ink: rgba(0, 0, 0, 0.6);
+    --halo: none;
+    --halo-small: none;
   }
   html,
   body {

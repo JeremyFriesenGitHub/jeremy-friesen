@@ -92,7 +92,8 @@ export function RotatingWord({
       onPointerEnter={() => setPaused(true)}
       onPointerLeave={() => setPaused(false)}
       className={cn(
-        "relative inline-block overflow-hidden align-bottom transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+        // Not clipped: that would cut the halo around the word to a box.
+        "relative inline-block align-bottom transition-[width] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
         className,
       )}
     >

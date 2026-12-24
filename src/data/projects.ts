@@ -1,3 +1,5 @@
+import { accents, type Accent } from "~/data/accents";
+
 export type ProjectIcon =
   | "shield"
   | "plane"
@@ -32,7 +34,7 @@ export interface Project {
    * when a wide card crops it; screenshots default to their top.
    */
   image?: { src: string; alt: string; position?: "top" | "center" };
-  accent: { dark: string; light: string };
+  accent: Accent;
   icon: ProjectIcon;
   tags: string[];
   /** Short label under the description: a prize (award: true) or the event/role. */
@@ -53,7 +55,7 @@ export const projects: Project[] = [
     url: "https://devpost.com/software/loggr",
     repo: "https://github.com/JeremyFriesenGitHub/htn26",
     image: { src: "/images/trace-1.webp", alt: "Trace landing page" },
-    accent: { dark: "#9ba4ff", light: "#3730a3" },
+    accent: accents.dusk,
     icon: "shield",
     tags: ["Python", "PyTorch", "scikit-learn", "Flask"],
     note: "1st place, CSE challenge at Hack the North 2026",
@@ -69,7 +71,7 @@ export const projects: Project[] = [
       src: "/images/maplevault-1.webp",
       alt: "MapleVault system architecture diagram",
     },
-    accent: { dark: "#6ee7b7", light: "#047857" },
+    accent: accents.moss,
     icon: "lock",
     tags: ["TypeScript", "FastAPI", "Cryptography", "Docker"],
     note: "Ottawa Defence Hackathon",
@@ -83,7 +85,7 @@ export const projects: Project[] = [
       src: "/images/landcover-1.webp",
       alt: "Risk map generated from the model output for Logan Lake",
     },
-    accent: { dark: "#93c5fd", light: "#1d4ed8" },
+    accent: accents.clay,
     icon: "layers",
     tags: ["PyTorch", "GeoPandas", "Computer vision"],
   },
@@ -95,7 +97,7 @@ export const projects: Project[] = [
     repo: "https://github.com/chantalzhang/genaigenesis2026",
     video: "https://www.youtube.com/watch?v=hvT3rvw54yo",
     image: { src: "/images/agent2-1.webp", alt: "Agent² landing page" },
-    accent: { dark: "#6b93ff", light: "#1536b8" },
+    accent: accents.ink,
     icon: "bot",
     tags: ["Python", "FastAPI", "AWS", "Playwright"],
     note: "GenAI Genesis 2026",
@@ -107,7 +109,7 @@ export const projects: Project[] = [
     url: "https://carletonai.com",
     repo: "https://github.com/carletonai/cais-website",
     image: { src: "/images/cais-2.webp", alt: "Carleton AI Society homepage" },
-    accent: { dark: "#9ba4ff", light: "#3730a3" },
+    accent: accents.dusk,
     icon: "brain",
     tags: ["React", "Vite", "Tailwind CSS"],
   },
@@ -122,7 +124,7 @@ export const projects: Project[] = [
       src: "/images/buildo-2.webp",
       alt: "Hardware prototype built from a Buildo guide",
     },
-    accent: { dark: "#5eead4", light: "#0f766e" },
+    accent: accents.spruce,
     icon: "cpu",
     tags: ["Next.js", "Flask", "Gemini API", "Snowflake Cortex"],
     note: "MLH Best Use of Gemini API, ConUHacks X",
@@ -139,7 +141,7 @@ export const projects: Project[] = [
       src: "/images/plante-1.webp",
       alt: "Plante pixel-art farm dashboard",
     },
-    accent: { dark: "#93c5fd", light: "#1d4ed8" },
+    accent: accents.clay,
     icon: "leaf",
     tags: ["Next.js", "MongoDB", "Gemini", "Raspberry Pi"],
     note: "Best Designed Hack, uOttaHack 8",
@@ -154,7 +156,7 @@ export const projects: Project[] = [
       src: "/images/validator-1.webp",
       alt: "Startup Idea Validator app",
     },
-    accent: { dark: "#b08cff", light: "#5b21b6" },
+    accent: accents.heather,
     icon: "rocket",
     tags: ["FastAPI", "Backboard.io", "JavaScript"],
     note: "AGI Ventures Canada challenge",
@@ -166,7 +168,7 @@ export const projects: Project[] = [
     url: "https://devpost.com/software/blackbird-uav-shazam-4-drones",
     repo: "https://github.com/Blackbird-UAV/icebreaker-hackathon-2025",
     image: { src: "/images/shazam-1.webp", alt: "Blackbird UAV logo" },
-    accent: { dark: "#67d2ff", light: "#0b5f8a" },
+    accent: accents.lake,
     icon: "radar",
     tags: ["Next.js", "FastAPI", "scikit-learn", "SciPy"],
     note: "Shazam for Drones Hackathon",
@@ -182,7 +184,7 @@ export const projects: Project[] = [
       src: "/images/nte-1.webp",
       alt: "Network Threat Explorer upload screen",
     },
-    accent: { dark: "#6b93ff", light: "#1536b8" },
+    accent: accents.ink,
     icon: "network",
     tags: ["Python", "Flask", "DuckDB", "Arkime"],
     note: "CSE prize, Hack the North 2025",
@@ -196,7 +198,7 @@ export const projects: Project[] = [
     repo: "https://github.com/JeremyFriesenGitHub/cuTunnel",
     video: "https://www.youtube.com/watch?v=mcY5xvBvbc0",
     image: { src: "/images/cutunnel-1.webp", alt: "cuTunnel route map" },
-    accent: { dark: "#6ee7b7", light: "#047857" },
+    accent: accents.moss,
     icon: "graph",
     tags: ["JavaScript", "Dijkstra", "Cytoscape.js"],
     note: "Wolfram Award and People's Choice, cuHacking 6",
@@ -209,7 +211,7 @@ export const projects: Project[] = [
     url: "https://blackbirduav.ca",
     repo: "https://github.com/Blackbird-UAV/BlackbirdUAV-Website",
     image: { src: "/images/blackbird-1.webp", alt: "Blackbird UAV homepage" },
-    accent: { dark: "#67d2ff", light: "#0b5f8a" },
+    accent: accents.lake,
     icon: "plane",
     tags: ["React", "Next.js", "GitHub Actions"],
   },
@@ -224,7 +226,7 @@ export const projects: Project[] = [
       alt: "cuHacking 2025 DevDocs banner",
       position: "center",
     },
-    accent: { dark: "#b08cff", light: "#5b21b6" },
+    accent: accents.heather,
     icon: "laptop",
     tags: ["TypeScript", "Next.js", "Nx"],
   },
@@ -237,7 +239,7 @@ export const projects: Project[] = [
       src: "/images/riskforms-1.webp",
       alt: "Event Risk Management page",
     },
-    accent: { dark: "#93c5fd", light: "#1d4ed8" },
+    accent: accents.clay,
     icon: "workflow",
     tags: ["Playwright", "Node.js"],
   },

@@ -1,3 +1,5 @@
+import { accents, type Accent } from "~/data/accents";
+
 export type CertificationIcon = "github" | "microsoft" | "kaggle";
 
 export interface Certification {
@@ -12,7 +14,7 @@ export interface Certification {
   url: string;
   /** The issuer's mark; without one the card shows the issuer's initials. */
   icon?: CertificationIcon;
-  accent: { dark: string; light: string };
+  accent: Accent;
 }
 
 /** Licenses & certifications, newest first; the undated one is last. */
@@ -24,7 +26,7 @@ export const certifications: Certification[] = [
     expires: "May 2028",
     url: "https://www.credly.com/badges/aab96fc1-decd-4a72-a4af-bc3a9bd72279/public_url",
     icon: "github",
-    accent: { dark: "#b08cff", light: "#5b21b6" },
+    accent: accents.heather,
   },
   {
     name: "Microsoft Certified: Azure Fundamentals",
@@ -32,20 +34,20 @@ export const certifications: Certification[] = [
     issued: "May 2025",
     url: "https://learn.microsoft.com/en-us/users/jeremyfriesen-3056/credentials/7578b454e676563e",
     icon: "microsoft",
-    accent: { dark: "#67d2ff", light: "#0b5f8a" },
+    accent: accents.lake,
   },
   {
     name: "Data Science Foundations - Level 1",
     issuer: "IBM",
     issued: "Mar 2024",
     url: "https://www.credly.com/badges/aabc2e09-71ba-41b9-a406-59227c3efa32/public_url",
-    accent: { dark: "#6b93ff", light: "#1536b8" },
+    accent: accents.ink,
   },
   {
     name: "Intro to Machine Learning",
     issuer: "Kaggle",
     url: "https://www.kaggle.com/learn/certification/jeremyfriesen123/intro-to-machine-learning",
     icon: "kaggle",
-    accent: { dark: "#5eead4", light: "#0f766e" },
+    accent: accents.spruce,
   },
 ];

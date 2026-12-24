@@ -39,7 +39,7 @@ const stack = [
 ] as const;
 
 const linkClass =
-  "inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground";
+  "inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground min-h-11 min-w-11";
 
 /**
  * The 613 Webring (https://www.613webring.ca/join). Its nav page finds this
@@ -59,7 +59,7 @@ const hops = {
 } as const;
 
 const hopClass =
-  "inline-flex size-7 items-center justify-center rounded-full transition-colors hover:bg-foreground/8 hover:text-foreground";
+  "inline-flex size-11 items-center justify-center rounded-full transition-colors hover:text-foreground";
 
 function HopLink({ dir }: { dir: keyof typeof hops }) {
   const { icon, label } = hops[dir];
@@ -76,7 +76,7 @@ function Webring({ className }: { className?: string }) {
     <nav
       aria-label="613 Webring"
       className={cn(
-        "glass-pane inline-flex items-center gap-0.5 rounded-full p-1 glass-pill",
+        "glass-pane inline-flex h-11 items-center rounded-full glass-pill",
         className,
       )}
     >
@@ -89,7 +89,7 @@ function Webring({ className }: { className?: string }) {
         href={webring}
         target="_blank"
         rel="noopener noreferrer"
-        className="group inline-flex items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1.5 font-medium transition-colors hover:bg-foreground/8 hover:text-foreground"
+        className="group inline-flex h-11 items-center gap-1.5 rounded-full px-1 text-sm font-medium transition-colors hover:text-foreground"
       >
         <span className="relative size-4 shrink-0">
           <span
@@ -109,9 +109,7 @@ function Webring({ className }: { className?: string }) {
             className="relative size-full opacity-0 transition-opacity duration-350 group-focus-visible:opacity-100 print:opacity-100 forced-colors:opacity-100 lit:opacity-100"
           />
         </span>
-        <span>
-          <span className="font-mono font-semibold">613</span> Webring
-        </span>
+        613 Webring
       </a>
       <HopLink dir="random" />
       <HopLink dir="next" />
@@ -133,7 +131,7 @@ export function Footer() {
           <div className="max-w-sm">
             <a
               href="#top"
-              className="inline-flex items-center gap-2.5 font-semibold tracking-tight"
+              className="inline-flex min-h-11 items-center gap-2.5 text-lg font-semibold"
             >
               <Monogram />
               {profile.name}
@@ -143,7 +141,7 @@ export function Footer() {
                 {copy.footer.tagline}
               </p>
             )}
-            <ul className="mt-4 space-y-2">
+            <ul className="mt-2">
               <li>
                 <a href={`mailto:${contact.email}`} className={linkClass}>
                   <Icon name="mail" size={14} />
@@ -157,7 +155,7 @@ export function Footer() {
                 </a>
               </li>
             </ul>
-            <div className="mt-5 flex items-center gap-2">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               {profiles.map(({ href, label, icon }) => (
                 <a
                   key={label}
@@ -165,7 +163,7 @@ export function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={label}
-                  className="glass-pane inline-flex size-10 items-center justify-center rounded-full text-foreground/80 glass-pill transition-[translate,color] hover:-translate-y-0.5 hover:text-foreground"
+                  className="glass-pane inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground glass-pill transition-[translate,color] hover:-translate-y-0.5 hover:text-foreground"
                 >
                   <Icon name={icon} size={17} />
                 </a>
@@ -177,10 +175,8 @@ export function Footer() {
               three equal ones leave "Tailwind CSS" no room at 768px. */}
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:grid-cols-[repeat(3,auto)] lg:grid-cols-3 lg:gap-12">
             <div>
-              <p className="font-mono text-[11px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">
-                Sections
-              </p>
-              <ul className="mt-3 space-y-2">
+              <p className="text-sm font-semibold">Sections</p>
+              <ul className="mt-1.5">
                 {navLinks.map((l) => (
                   <li key={l.href}>
                     <a href={l.href} className={linkClass}>
@@ -191,10 +187,8 @@ export function Footer() {
               </ul>
             </div>
             <div>
-              <p className="font-mono text-[11px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">
-                Elsewhere
-              </p>
-              <ul className="mt-3 space-y-2">
+              <p className="text-sm font-semibold">Elsewhere</p>
+              <ul className="mt-1.5">
                 {elsewhere.map(({ href, label, icon }) => (
                   <li key={label}>
                     <a
@@ -211,10 +205,8 @@ export function Footer() {
               </ul>
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <p className="font-mono text-[11px] font-semibold tracking-[0.2em] text-muted-foreground uppercase">
-                Built with
-              </p>
-              <ul className="mt-3 space-y-2">
+              <p className="text-sm font-semibold">Built with</p>
+              <ul className="mt-1.5">
                 {stack.map(({ href, label, icon }) => (
                   <li key={label}>
                     <a
@@ -244,7 +236,7 @@ export function Footer() {
             href={socialLinks.repo}
             target="_blank"
             rel="noopener noreferrer"
-            className="transition-colors hover:text-foreground sm:col-start-2 sm:row-start-1 sm:justify-self-end lg:col-start-3"
+            className="inline-flex min-h-11 items-center transition-colors hover:text-foreground sm:col-start-2 sm:row-start-1 sm:justify-self-end lg:col-start-3"
           >
             Source on GitHub
           </a>

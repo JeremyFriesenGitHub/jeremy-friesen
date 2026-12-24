@@ -10,7 +10,7 @@ interface SectionHeadingProps {
 }
 
 const titleClass =
-  "text-3xl font-bold tracking-tight text-balance sm:text-4xl lg:text-5xl";
+  "text-4xl font-semibold tracking-[-0.015em] text-balance sm:text-[2.75rem] sm:leading-tight lg:text-[3.25rem]";
 
 export function SectionHeading({
   eyebrow,
@@ -20,19 +20,21 @@ export function SectionHeading({
 }: SectionHeadingProps) {
   return (
     <Reveal className="mb-10 flex flex-col gap-5 sm:mb-14 sm:flex-row sm:items-end sm:justify-between">
-      <div className="max-w-2xl">
+      {/* Display type: the navbar frosts over while it passes underneath (see
+          navbar.tsx). */}
+      <div data-nav-frost="" className="max-w-2xl on-scene">
         {title ? (
           <>
-            <p className="font-mono text-xs font-semibold tracking-[0.22em] text-primary-strong uppercase">
+            <p className="text-base font-semibold text-primary-strong sm:text-lg">
               {eyebrow}
             </p>
-            <h2 className={`mt-3 ${titleClass}`}>{title}</h2>
+            <h2 className={`mt-1 ${titleClass}`}>{title}</h2>
           </>
         ) : (
           <h2 className={titleClass}>{eyebrow}</h2>
         )}
         {description && (
-          <p className="mt-3 text-base text-pretty text-muted-foreground sm:text-lg">
+          <p className="mt-3 text-lg text-pretty text-foreground">
             {description}
           </p>
         )}

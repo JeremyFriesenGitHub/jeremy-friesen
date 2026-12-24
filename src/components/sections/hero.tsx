@@ -33,21 +33,19 @@ export function Hero() {
           navbar.tsx). */}
       <div
         data-nav-frost=""
-        className="relative z-10 mx-auto flex w-full max-w-4xl flex-col items-center text-center"
+        className="relative z-10 mx-auto flex w-full max-w-4xl flex-col items-center text-center on-scene"
       >
         <h1
-          className="animate-fade-up text-[clamp(3.2rem,11vw,7.5rem)] leading-[0.92] font-bold tracking-[-0.045em] text-balance"
+          className="animate-fade-up text-[clamp(3.5rem,11.5vw,8rem)] leading-[0.95] font-semibold tracking-[-0.025em] text-balance"
           style={delay(0)}
         >
           {profile.firstName}{" "}
-          <span className="text-liquid-animate text-liquid">
-            {profile.lastName}
-          </span>
+          <span className="text-primary">{profile.lastName}</span>
         </h1>
 
         {(copy.hero.tagline || copy.hero.focusLead) && (
           <p
-            className="mt-7 max-w-2xl animate-fade-up text-lg text-pretty text-muted-foreground sm:text-xl md:text-2xl"
+            className="mt-7 max-w-2xl animate-fade-up text-xl text-pretty text-foreground md:text-2xl"
             style={delay(80)}
           >
             {copy.hero.tagline}
@@ -55,10 +53,7 @@ export function Hero() {
               /* Own line: the word's width can change without reflowing the sentence above. */
               <span className={copy.hero.tagline ? "mt-2 block" : "block"}>
                 {copy.hero.focusLead}{" "}
-                <RotatingWord
-                  words={profile.focus}
-                  className="font-semibold text-foreground"
-                />
+                <RotatingWord words={profile.focus} className="font-semibold" />
               </span>
             )}
           </p>
@@ -75,10 +70,14 @@ export function Hero() {
       <a
         href="#experience"
         aria-label="Scroll to Experience"
-        className="absolute bottom-6 left-1/2 -translate-x-1/2 animate-fade-up text-foreground/50 transition-colors hover:text-foreground"
+        className="absolute bottom-4 left-1/2 flex size-11 -translate-x-1/2 animate-fade-up items-center justify-center rounded-full text-foreground"
         style={delay(600)}
       >
-        <LuChevronDown className="animate-nudge" size={28} aria-hidden="true" />
+        <LuChevronDown
+          className="animate-nudge on-scene"
+          size={28}
+          aria-hidden="true"
+        />
       </a>
     </PausingSection>
   );

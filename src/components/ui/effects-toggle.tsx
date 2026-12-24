@@ -28,7 +28,7 @@ export function EffectsToggle({ className, size = 18 }: EffectsToggleProps) {
       type="button"
       onClick={toggleEffects}
       className={cn(
-        "inline-flex size-10 items-center justify-center rounded-full text-foreground/80 transition-[background-color,color,scale,transform] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:bg-foreground/8 hover:text-foreground active:scale-90 data-magnet:duration-150 data-magnet:ease-out",
+        "inline-flex size-11 items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,scale,transform] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:bg-foreground/8 hover:text-foreground active:scale-90 data-magnet:duration-150 data-magnet:ease-out",
         className,
       )}
     >

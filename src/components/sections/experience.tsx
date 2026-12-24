@@ -39,8 +39,8 @@ export function Experience() {
                 className="accent-scope glass-pane glass absolute top-5 left-0 block rounded-full [--glass-drop:0_0_#0000] sm:top-4 sm:rounded-xl"
                 style={
                   {
-                    "--accent-dark": exp.color,
-                    "--accent-light": exp.colorLight,
+                    "--accent-dark": exp.accent.dark,
+                    "--accent-light": exp.accent.light,
                   } as CSSProperties
                 }
               >
@@ -55,20 +55,17 @@ export function Experience() {
               </span>
 
               <Reveal delay={Math.min(i * 0.06, 0.3)}>
-                <GlassCard
-                  accent={{ dark: exp.color, light: exp.colorLight }}
-                  className="p-5 sm:p-6"
-                >
+                <GlassCard accent={exp.accent} className="p-5 sm:p-6">
                   <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                     <div>
-                      <h3 className="text-lg font-semibold tracking-tight sm:text-xl">
+                      <h3 className="text-lg font-semibold sm:text-xl">
                         {exp.title}
                       </h3>
-                      <p className="mt-0.5 font-medium text-(--item-ink)">
+                      <p className="mt-0.5 font-medium text-primary-strong">
                         {exp.company}
                       </p>
                     </div>
-                    <Chip className="px-3 py-1.5 text-xs">{exp.date}</Chip>
+                    <Chip className="px-3 py-1.5">{exp.date}</Chip>
                   </div>
                   <p className="mt-3 flex items-center gap-1.5 text-sm text-muted-foreground">
                     <Icon name="map-pin" size={14} />

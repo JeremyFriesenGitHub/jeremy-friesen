@@ -3,16 +3,13 @@ import { cn } from "~/lib/utils";
 interface ChipProps {
   children: React.ReactNode;
   className?: string;
-  /** Use the surrounding card's accent, as `--item-ink`, for the text. */
-  accent?: boolean;
 }
 
-export function Chip({ children, className, accent = false }: ChipProps) {
+export function Chip({ children, className }: ChipProps) {
   return (
     <span
       className={cn(
-        "glass-pane inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[11px] leading-none font-medium whitespace-nowrap text-muted-foreground glass-pill",
-        accent && "text-(--item-ink)",
+        "glass-pane inline-flex items-center gap-1.5 rounded-full px-2.5 py-[0.3125rem] text-xs leading-none font-medium whitespace-nowrap text-muted-foreground tabular-nums glass-pill",
         className,
       )}
     >

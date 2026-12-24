@@ -31,9 +31,7 @@ export function Skills() {
                   aria-hidden="true"
                   className="size-2 rounded-full bg-(--item-accent)"
                 />
-                <h3 className="font-semibold tracking-tight">
-                  {category.title}
-                </h3>
+                <h3 className="text-lg font-semibold">{category.title}</h3>
               </div>
               <ul className="mt-4 flex flex-wrap gap-2">
                 {category.skills.map((skill) => {
@@ -43,12 +41,12 @@ export function Skills() {
                         href={skill.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="glass-pane inline-flex items-center gap-2 rounded-full py-1.5 pr-3 pl-2 text-sm text-foreground/85 glass-pill transition-[translate,color,background-color] duration-200 hover:-translate-y-0.5 hover:bg-foreground/8 hover:text-foreground"
+                        className="glass-pane relative inline-flex h-9 items-center gap-2 rounded-full pr-3 pl-2.5 text-sm text-foreground glass-pill transition-[translate,background-color] duration-200 before:absolute before:inset-x-0 before:-inset-y-[5px] hover:-translate-y-0.5 hover:bg-foreground/8"
                       >
                         <Icon
                           name={skill.icon}
                           size={16}
-                          className="shrink-0 text-(--ghost-ink) transition-colors duration-350 lit:text-(--item-ink)"
+                          className="shrink-0 text-(--ghost-ink) transition-colors duration-350 lit:text-(--item-accent)"
                         />
                         {skill.name}
                       </a>
