@@ -1,3 +1,4 @@
+import { accents, type Accent } from "~/data/accents";
 import { monthOrder } from "~/lib/dates";
 
 /**
@@ -25,7 +26,7 @@ export interface HackathonProject {
   /** Source repository, when public. */
   repo?: string;
   builtWith: string[];
-  accent: { dark: string; light: string };
+  accent: Accent;
 }
 
 /** The other side of the table: hackathons judged or mentored at. */
@@ -81,7 +82,7 @@ export const hackathonProjects: HackathonProject[] = newestFirst([
     url: "https://devpost.com/software/loggr",
     repo: "https://github.com/JeremyFriesenGitHub/htn26",
     builtWith: ["Python", "PyTorch", "scikit-learn", "PyOD", "Flask"],
-    accent: { dark: "#9ba4ff", light: "#3730a3" },
+    accent: accents.dusk,
   },
   {
     title: "MapleVault",
@@ -91,7 +92,7 @@ export const hackathonProjects: HackathonProject[] = newestFirst([
     url: "https://devpost.com/software/ctl-claude-del",
     repo: "https://github.com/JowiAoun/MapleVault",
     builtWith: ["TypeScript", "FastAPI", "Docker"],
-    accent: { dark: "#6ee7b7", light: "#047857" },
+    accent: accents.moss,
   },
   {
     title: "Agent²",
@@ -102,7 +103,7 @@ export const hackathonProjects: HackathonProject[] = newestFirst([
     video: "https://www.youtube.com/watch?v=hvT3rvw54yo",
     repo: "https://github.com/chantalzhang/genaigenesis2026",
     builtWith: ["Python", "FastAPI", "AWS", "PersonaPlex", "Playwright"],
-    accent: { dark: "#9ba4ff", light: "#3730a3" },
+    accent: accents.dusk,
   },
   {
     title: "Buildo",
@@ -114,7 +115,7 @@ export const hackathonProjects: HackathonProject[] = newestFirst([
     video: "https://www.youtube.com/watch?v=GzHThTiV9rA",
     repo: "https://github.com/chantalzhang/conuhacks26",
     builtWith: ["Next.js", "React", "Flask", "Gemini API", "Snowflake Cortex"],
-    accent: { dark: "#5eead4", light: "#0f766e" },
+    accent: accents.spruce,
   },
   {
     title: "Plante",
@@ -126,7 +127,7 @@ export const hackathonProjects: HackathonProject[] = newestFirst([
     video: "https://www.youtube.com/watch?v=7n9EgHPRCC8",
     repo: "https://github.com/JowiAoun/Plante",
     builtWith: ["Next.js", "MongoDB", "Gemini", "Raspberry Pi", "Arduino"],
-    accent: { dark: "#93c5fd", light: "#1d4ed8" },
+    accent: accents.clay,
   },
   {
     title: "Startup Idea Validator",
@@ -135,7 +136,7 @@ export const hackathonProjects: HackathonProject[] = newestFirst([
     date: "Jan 2026",
     repo: "https://github.com/JeremyFriesenGitHub/startup-idea-validator",
     builtWith: ["FastAPI", "Backboard.io", "JavaScript", "Python"],
-    accent: { dark: "#b08cff", light: "#5b21b6" },
+    accent: accents.heather,
   },
   {
     title: "Shazam 4 Drones",
@@ -145,7 +146,7 @@ export const hackathonProjects: HackathonProject[] = newestFirst([
     url: "https://devpost.com/software/blackbird-uav-shazam-4-drones",
     repo: "https://github.com/Blackbird-UAV/icebreaker-hackathon-2025",
     builtWith: ["Next.js", "FastAPI", "scikit-learn", "SciPy", "Twilio"],
-    accent: { dark: "#67d2ff", light: "#0b5f8a" },
+    accent: accents.lake,
   },
   {
     title: "Network Threat Explorer",
@@ -157,7 +158,7 @@ export const hackathonProjects: HackathonProject[] = newestFirst([
     video: "https://www.youtube.com/watch?v=ZuAKIEh6PcA",
     repo: "https://github.com/JeremyFriesenGitHub/nte",
     builtWith: ["Python", "Flask", "DuckDB", "Cohere", "Arkime"],
-    accent: { dark: "#6b93ff", light: "#1536b8" },
+    accent: accents.ink,
   },
   {
     title: "Prodly",
@@ -167,7 +168,7 @@ export const hackathonProjects: HackathonProject[] = newestFirst([
     award: "Best UI",
     repo: "https://github.com/JeremyFriesenGitHub/prodly",
     builtWith: ["Next.js", "TypeScript", "Tailwind CSS", "AI"],
-    accent: { dark: "#b08cff", light: "#5b21b6" },
+    accent: accents.heather,
   },
   {
     title: "cuTunnel",
@@ -179,7 +180,7 @@ export const hackathonProjects: HackathonProject[] = newestFirst([
     video: "https://www.youtube.com/watch?v=mcY5xvBvbc0",
     repo: "https://github.com/JeremyFriesenGitHub/cuTunnel",
     builtWith: ["JavaScript", "Cytoscape.js", "HTML", "CSS"],
-    accent: { dark: "#6ee7b7", light: "#047857" },
+    accent: accents.moss,
   },
   {
     title: "Telemed",
@@ -189,7 +190,7 @@ export const hackathonProjects: HackathonProject[] = newestFirst([
     award: "3rd place",
     repo: "https://github.com/JeremyFriesenGitHub/InnovateNow",
     builtWith: ["JavaScript", "Node.js", "HTML", "CSS"],
-    accent: { dark: "#67d2ff", light: "#0b5f8a" },
+    accent: accents.lake,
   },
 ]);
 

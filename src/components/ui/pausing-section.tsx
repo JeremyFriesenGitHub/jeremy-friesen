@@ -3,11 +3,8 @@
 import { useEffect, useRef, type ComponentProps } from "react";
 
 /**
- * A <section> whose looping CSS animations (the floats, the shimmer, the
- * nudge) hold still while it is off screen. Browsers keep running them out
- * of view, and a repaint-only one such as the hero's shimmer costs a frame
- * of main-thread work on every display refresh for as long as the page is
- * open. It marks itself `data-offscreen`; globals.css does the pausing.
+ * A <section> whose looping CSS animations (the floats, the nudge) hold
+ * still while it is off screen: browsers keep running them out of view. It marks itself `data-offscreen`; globals.css does the pausing.
  */
 export function PausingSection({
   children,

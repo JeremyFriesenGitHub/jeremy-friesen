@@ -36,7 +36,7 @@ export function Community() {
                       className="rounded-2xl"
                     />
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-lg font-semibold tracking-tight sm:text-xl">
+                      <h3 className="text-lg font-semibold sm:text-xl">
                         <a
                           href={role.url}
                           target="_blank"
@@ -68,15 +68,13 @@ export function Community() {
                         <span
                           className={
                             r === current
-                              ? "font-medium text-(--item-ink)"
-                              : "text-sm text-foreground/80"
+                              ? "font-medium text-primary-strong"
+                              : "text-muted-foreground"
                           }
                         >
                           {r.title}
                         </span>
-                        <Chip className="px-2.5 py-1 text-[11px]">
-                          {r.date}
-                        </Chip>
+                        <Chip>{r.date}</Chip>
                       </li>
                     ))}
                   </ul>

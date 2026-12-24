@@ -1,3 +1,5 @@
+import { accents, type Accent } from "~/data/accents";
+
 export type SkillIcon =
   | "python"
   | "typescript"
@@ -60,7 +62,7 @@ export interface Skill {
 
 export interface SkillCategory {
   title: string;
-  accent: { dark: string; light: string };
+  accent: Accent;
   skills: Skill[];
 }
 
@@ -68,7 +70,7 @@ export interface SkillCategory {
 export const skillCategories: SkillCategory[] = [
   {
     title: "Languages",
-    accent: { dark: "#6b93ff", light: "#1536b8" },
+    accent: accents.ink,
     skills: [
       { name: "Python", icon: "python", url: "https://www.python.org" },
       {
@@ -108,7 +110,7 @@ export const skillCategories: SkillCategory[] = [
   },
   {
     title: "Frameworks & Libraries",
-    accent: { dark: "#9ba4ff", light: "#3730a3" },
+    accent: accents.dusk,
     skills: [
       { name: "Next.js", icon: "nextjs", url: "https://nextjs.org" },
       { name: "React", icon: "react", url: "https://react.dev" },
@@ -130,7 +132,7 @@ export const skillCategories: SkillCategory[] = [
   },
   {
     title: "Data & AI",
-    accent: { dark: "#b08cff", light: "#5b21b6" },
+    accent: accents.heather,
     skills: [
       { name: "PyTorch", icon: "pytorch", url: "https://pytorch.org" },
       { name: "scikit-learn", icon: "scikit", url: "https://scikit-learn.org" },
@@ -153,7 +155,7 @@ export const skillCategories: SkillCategory[] = [
   },
   {
     title: "Cloud, DevOps & Security",
-    accent: { dark: "#5eead4", light: "#0f766e" },
+    accent: accents.spruce,
     skills: [
       { name: "Azure", icon: "azure", url: "https://azure.microsoft.com" },
       { name: "AWS", icon: "aws", url: "https://aws.amazon.com" },
@@ -178,7 +180,7 @@ export const skillCategories: SkillCategory[] = [
   },
   {
     title: "Data Layer & Design",
-    accent: { dark: "#6ee7b7", light: "#047857" },
+    accent: accents.moss,
     skills: [
       { name: "MongoDB", icon: "mongodb", url: "https://www.mongodb.com" },
       { name: "DuckDB", icon: "duckdb", url: "https://duckdb.org" },
@@ -190,7 +192,7 @@ export const skillCategories: SkillCategory[] = [
   },
   {
     title: "Tools & Hardware",
-    accent: { dark: "#67d2ff", light: "#0b5f8a" },
+    accent: accents.lake,
     skills: [
       { name: "Git", icon: "git", url: "https://git-scm.com" },
       { name: "GitHub", icon: "github", url: "https://github.com" },

@@ -18,7 +18,7 @@ import { cn } from "~/lib/utils";
 const imageSizes = "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw";
 
 const iconLinkClass =
-  "relative z-10 inline-flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground";
+  "relative z-10 inline-flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground";
 
 /** The card's main link covers the whole card (the `after:` overlay). */
 const coverLinkClass = "after:absolute after:inset-0 after:rounded-3xl";
@@ -81,7 +81,7 @@ export function Projects() {
                   }}
                 >
                   <span className="absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-[size:28px_28px] opacity-60" />
-                  <span className="glass-pane relative flex size-20 items-center justify-center rounded-3xl ghost-tile transition-[color,background-color,scale] duration-500 ease-out lit:scale-110 lit:bg-(--item-accent)/15 lit:text-(--item-ink)">
+                  <span className="glass-pane relative flex size-20 items-center justify-center rounded-3xl ghost-tile transition-[color,background-color,scale] duration-500 ease-out lit:scale-110 lit:bg-(--item-accent)/15 lit:text-(--item-accent)">
                     <Icon name={project.icon} size={40} />
                   </span>
                 </div>
@@ -90,11 +90,11 @@ export function Projects() {
               <div className="flex flex-1 flex-col px-2 pt-4 pb-2">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="glass-pane flex size-9 shrink-0 items-center justify-center rounded-xl ghost-tile lit:bg-(--item-accent)/12 lit:text-(--item-ink)">
+                    <span className="glass-pane flex size-9 shrink-0 items-center justify-center rounded-xl ghost-tile lit:bg-(--item-accent)/12 lit:text-(--item-accent)">
                       <Icon name={project.icon} size={18} />
                     </span>
                     <div className="min-w-0">
-                      <h3 className="text-lg leading-tight font-semibold tracking-tight">
+                      <h3 className="text-lg leading-tight font-semibold">
                         <a
                           href={project.url}
                           target="_blank"
@@ -106,7 +106,7 @@ export function Projects() {
                       </h3>
                       <time
                         dateTime={project.date}
-                        className="mt-0.5 block font-mono text-[11px] tracking-wide text-muted-foreground"
+                        className="mt-1 block text-xs text-muted-foreground tabular-nums"
                       >
                         {formatMonth(project.date)}
                       </time>
@@ -128,7 +128,7 @@ export function Projects() {
                     className={cn(
                       "mt-3 flex items-center gap-1.5 text-sm",
                       project.award
-                        ? "font-medium text-(--item-ink)"
+                        ? "font-medium text-primary-strong"
                         : "text-muted-foreground",
                     )}
                   >
@@ -143,7 +143,7 @@ export function Projects() {
                   {project.tags.map((tag) => (
                     <Chip key={tag}>{tag}</Chip>
                   ))}
-                  <span className="ml-auto flex items-center gap-0.5">
+                  <span className="-my-2.5 -mr-3 ml-auto flex items-center">
                     {project.video && (
                       <a
                         href={project.video}

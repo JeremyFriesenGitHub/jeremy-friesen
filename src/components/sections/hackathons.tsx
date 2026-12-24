@@ -40,7 +40,7 @@ function primaryLink(p: HackathonProject): Link {
 }
 
 const iconLinkClass =
-  "relative z-10 inline-flex size-7 items-center justify-center rounded-full transition-colors hover:bg-foreground/8 hover:text-foreground";
+  "relative z-10 inline-flex size-11 items-center justify-center rounded-full transition-colors hover:text-foreground";
 
 export function Hackathons() {
   return (
@@ -66,7 +66,7 @@ export function Hackathons() {
                 press={false}
                 className="px-3 py-4 text-center sm:px-6 sm:py-6"
               >
-                <span className="block text-liquid text-3xl font-bold tracking-tight sm:text-4xl">
+                <span className="block text-3xl font-semibold text-primary-strong tabular-nums sm:text-4xl">
                   {s.value}
                 </span>
                 <span className="mt-1 block text-xs text-muted-foreground sm:text-sm">
@@ -89,18 +89,18 @@ export function Hackathons() {
                   className="group flex h-full flex-col p-5"
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <p className="pt-1.5 font-mono text-[11px] leading-snug font-medium tracking-[0.14em] text-muted-foreground uppercase">
+                    <p className="pt-1 text-sm text-muted-foreground">
                       {p.hackathon}
                     </p>
                     {p.award && (
-                      <span className="glass-pane inline-flex size-8 shrink-0 items-center justify-center rounded-full ghost-tile lit:bg-(--item-accent)/14 lit:text-(--item-ink)">
+                      <span className="glass-pane inline-flex size-8 shrink-0 items-center justify-center rounded-full ghost-tile lit:bg-(--item-accent)/14 lit:text-(--item-accent)">
                         <Icon name="trophy" size={15} />
                         <span className="sr-only">Winner</span>
                       </span>
                     )}
                   </div>
 
-                  <h3 className="mt-2 text-lg font-semibold tracking-tight">
+                  <h3 className="mt-1 text-lg font-semibold">
                     <a
                       href={primary.href}
                       target="_blank"
@@ -117,7 +117,7 @@ export function Hackathons() {
                   )}
 
                   {p.award && (
-                    <p className="mt-3 flex items-start gap-1.5 text-sm font-medium text-(--item-ink)">
+                    <p className="mt-3 flex items-start gap-1.5 text-sm font-medium text-primary-strong">
                       <Icon
                         name="award"
                         size={15}
@@ -145,10 +145,12 @@ export function Hackathons() {
                       size={13}
                       className="transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
                     />
-                    <span className="ml-auto flex items-center gap-0.5">
-                      <span className="mr-1.5 font-mono font-medium">
-                        {p.date}
-                      </span>
+                    <span className="ml-auto font-medium tabular-nums">
+                      {p.date}
+                    </span>
+                    {/* 44px targets, pulled out so that the last icon ends
+                        where the line above it does. */}
+                    <span className="-my-2.5 -mr-3.5 flex items-center empty:hidden">
                       {p.video && (
                         <a
                           href={p.video}
@@ -202,9 +204,7 @@ export function Hackathons() {
               <Icon name="gavel" size={20} />
             </span>
             <div>
-              <h3 className="font-semibold tracking-tight">
-                Judging & mentoring
-              </h3>
+              <h3 className="font-semibold">Judging & mentoring</h3>
               {copy.hackathons.judgingNote && (
                 <p className="text-xs text-muted-foreground">
                   {copy.hackathons.judgingNote}
@@ -231,7 +231,7 @@ export function Hackathons() {
                       </span>
                     )}
                   </span>
-                  <span className="shrink-0 font-mono text-xs font-medium text-muted-foreground">
+                  <span className="shrink-0 text-xs font-medium text-muted-foreground tabular-nums">
                     {j.date}
                   </span>
                 </a>

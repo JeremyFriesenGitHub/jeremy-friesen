@@ -33,7 +33,7 @@ const socials = [
 ] as const;
 
 const iconLinkClass =
-  "inline-flex size-10 items-center justify-center rounded-full text-foreground/80 transition-[background-color,color] duration-200 hover:bg-foreground/8 hover:text-foreground";
+  "inline-flex size-11 items-center justify-center rounded-full text-muted-foreground transition-[background-color,color] duration-200 hover:bg-foreground/8 hover:text-foreground";
 
 /**
  * How far ahead of the bar a `data-nav-frost` region starts to count, in px:
@@ -69,8 +69,8 @@ export function Navbar() {
   }, []);
 
   // Slightly stronger shadow once the page has scrolled, and frosted glass
-  // while a `data-nav-frost` region (the hero's headline, the grid of
-  // screenshots) is under the bar: clear glass holds the links' contrast over
+  // while a `data-nav-frost` region (the hero's headline, a section's
+  // heading, the grid of screenshots) is under the bar: clear glass holds the links' contrast over
   // the background and the glass cards, but not with display type or an
   // arbitrary image on top of that.
   useEffect(() => {
@@ -146,7 +146,7 @@ export function Navbar() {
         className={cn(
           // Phones: a full-width bar, brand left and menu right. From md the
           // pill hugs its content and sits centred, so the links are centred too.
-          "glass pointer-events-auto relative flex w-full max-w-5xl items-center justify-between gap-2 rounded-full p-1.5 pl-2 glass-clear transition-shadow duration-300 md:w-auto md:max-w-[calc(100vw-1.5rem)] md:justify-center md:gap-1 md:pl-1.5",
+          "glass pointer-events-auto relative flex w-full max-w-5xl items-center justify-between gap-2 rounded-full p-1 pl-1.5 glass-clear transition-shadow duration-300 md:w-auto md:max-w-[calc(100vw-1.5rem)] md:justify-center md:gap-1 md:pl-1",
           // Only the drop shadow tightens once scrolled; the glass keeps its
           // inset lights.
           scrolled && "[--glass-drop:0_18px_50px_-20px_var(--glass-shadow)]",
@@ -170,7 +170,7 @@ export function Navbar() {
           href="#top"
           onClick={close}
           aria-label={`${profile.name}, top of page`}
-          className="flex items-center gap-2.5 rounded-full py-1 pr-3 pl-1 font-semibold tracking-tight transition-colors hover:bg-foreground/5"
+          className="flex h-11 items-center gap-2.5 rounded-full pr-3 pl-1.5 font-semibold"
         >
           <Monogram />
           {/* The name only fits beside the links, socials and resume from xl;
@@ -182,8 +182,8 @@ export function Navbar() {
 
         <DesktopLinks active={active} />
 
-        <div className="flex items-center gap-0.5">
-          <div className="hidden items-center gap-0.5 lg:flex">
+        <div className="flex items-center">
+          <div className="hidden items-center lg:flex">
             {socials.map(({ href, label, Icon }) => (
               <MagneticElement key={label} distance={0.25}>
                 <a
@@ -205,7 +205,7 @@ export function Navbar() {
             href={socialLinks.resume}
             target="_blank"
             rel="noopener noreferrer"
-            className="ml-1 hidden h-10 items-center gap-2 rounded-full bg-foreground px-4 text-sm font-medium text-background transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 active:scale-95 data-magnet:duration-150 data-magnet:ease-out lg:inline-flex"
+            className="ml-1 hidden h-11 items-center gap-2 rounded-full bg-foreground px-4 text-sm font-semibold text-background transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:-translate-y-0.5 active:scale-95 data-magnet:duration-150 data-magnet:ease-out lg:inline-flex"
           >
             {/* Four profile icons leave no room for this one at lg. */}
             <LuFileText
@@ -261,7 +261,7 @@ export function Navbar() {
           {/* Wraps on the narrowest phones, where four icons and the resume
               do not fit on one line. */}
           <div className="mt-3 flex flex-wrap items-center justify-between gap-y-2 px-2 pb-1">
-            <div className="flex items-center gap-0.5">
+            <div className="flex items-center">
               {socials.map(({ href, label, Icon }) => (
                 <a
                   key={label}
@@ -279,7 +279,7 @@ export function Navbar() {
               href={socialLinks.resume}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-foreground px-4 text-sm font-medium text-background"
+              className="inline-flex h-11 items-center gap-2 rounded-full bg-foreground px-4 text-sm font-semibold text-background"
             >
               <LuFileText size={16} aria-hidden="true" />
               Resume
@@ -360,7 +360,7 @@ function DesktopLinks({ active }: { active: string | null }) {
         aria-hidden="true"
         className={cn(
           // A little overshoot, so the pill stretches into place like a drop.
-          "pointer-events-none absolute top-0 left-0 h-9 rounded-full bg-foreground/8 shadow-[inset_0_1px_0_rgba(255,255,255,.18),inset_0_-1px_0_rgba(255,255,255,.05)] transition-[transform,width,opacity] duration-500 ease-[cubic-bezier(0.34,1.4,0.64,1)]",
+          "pointer-events-none absolute top-1 left-0 h-9 rounded-full bg-foreground/8 shadow-[inset_0_1px_0_rgba(255,255,255,.18),inset_0_-1px_0_rgba(255,255,255,.05)] transition-[transform,width,opacity] duration-500 ease-[cubic-bezier(0.34,1.4,0.64,1)]",
           pill ? "opacity-100" : "opacity-0",
         )}
         style={{
@@ -385,7 +385,7 @@ function DesktopLinks({ active }: { active: string | null }) {
               onClick={() => setPicked(link.href.slice(1))}
               // Full-strength text: the bar is clear glass, so the links
               // carry the contrast themselves; the pill marks the active one.
-              className="inline-flex h-9 items-center rounded-full px-2.5 text-sm font-medium text-foreground transition-colors duration-200 hover:bg-foreground/6 lg:px-2 xl:px-3.5"
+              className="inline-flex h-11 items-center rounded-full px-2.5 text-sm font-medium text-foreground lg:px-2 xl:px-3.5"
             >
               {link.label}
             </a>

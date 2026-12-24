@@ -37,7 +37,7 @@ export function Certifications() {
                       className="rounded-2xl"
                     />
                     <div className="min-w-0 flex-1">
-                      <h3 className="text-lg font-semibold tracking-tight text-balance">
+                      <h3 className="text-lg font-semibold text-balance">
                         <a
                           href={cert.url}
                           target="_blank"
@@ -63,7 +63,7 @@ export function Certifications() {
                     </ul>
                   )}
 
-                  <p className="mt-auto flex items-center gap-1.5 pt-4 text-xs text-muted-foreground">
+                  <p className="mt-auto flex items-center gap-1.5 pt-4 text-sm text-muted-foreground">
                     <span className="transition-colors group-hover:text-foreground">
                       Show credential
                     </span>

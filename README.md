@@ -34,7 +34,7 @@ npm run format:write
 The smoke tests (`tests/`) start `next start` themselves and check that the
 pages render, the background and the glass draw (and fall back without WebGL 2),
 the projects grid expands, the old project page addresses redirect to the
-projects section, and body text keeps 4.5:1 contrast over the moving background. They need Chromium: `npx playwright install chromium`
+projects section, and every piece of text holds WCAG AAA contrast in both themes. They need Chromium: `npx playwright install chromium`
 once, or point `PLAYWRIGHT_CHROMIUM_PATH` at an existing one.
 
 ## Content
@@ -50,19 +50,25 @@ All copy and links live in `src/data/`:
 | `community.ts`      | Club and team roles (CAIS, Blackbird UAV, cuHacking, CCSS) |
 | `skills.ts`         | Skill categories and icon mapping                          |
 | `certifications.ts` | Certifications and their credential links                  |
+| `accents.ts`        | The colours the cards' icons and tints are picked from     |
 
 ## Design notes
 
 - **Theme:** `html.dark` toggles dark mode; the choice is persisted in `localStorage`
   and otherwise follows the OS. An inline script in `layout.tsx` applies it before
   first paint, and the toggle uses the View Transitions API where available.
+- **Type and colour:** one typeface, Source Sans 3 (`layout.tsx`), one text colour per
+  theme with a softer second, and one accent, all in `globals.css`. Text of every size
+  holds WCAG AAA contrast (7:1, or 4.5:1 for large type) in both themes. The cards'
+  colours in `accents.ts` are for icons and tints, not for text.
 - **Glass:** give an element the `glass-pane` class and the scene draws a slab of glass
   under it: rounded edges that bend and split the background, a frosted face, and a
   rim that catches the light. Small panes on a card (chips, logo tiles) are clear beads
   of it. It works in every browser with WebGL 2, Safari and phones included. Without it
-  the element keeps its CSS look (`.glass` and friends in `globals.css`). The face is held to a brightness that text stays readable on
-  (`KNEE`/`ROOM` and `FLOOR` in `src/lib/glass/shaders.ts`), which is tuned together
-  with the accent text colour (`--item-ink`). Change one and re-measure. The navbar
+  the element keeps its CSS look (`.glass` and friends in `globals.css`). The face is
+  held to a brightness that text stays readable on (`readable` in
+  `src/lib/glass/shaders.ts`), which is tuned together with the text colours. Change one
+  and run the smoke tests, which measure every glyph. The navbar
   uses `backdrop-filter` instead, because page content passes under it.
 - **Background:** folded satin, drawn by the GLSL in `src/lib/glass/field.ts`.
   `src/lib/glass/scene.ts` runs it. Background and glass are one picture on a canvas

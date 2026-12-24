@@ -205,6 +205,23 @@ float box(vec2 p){
   return min(max(e.x,e.y),0.0)+length(max(e,0.0))-u_radius;
 }
 
+// Copy sits on the face only (every panel's padding is wider than this), so
+// the face is held to a brightness on which the text colours of globals.css
+// keep 7:1, whatever passes behind it (--muted-foreground and
+// --primary-strong are the closest to the line). The rim is free to flare.
+vec3 readable(vec3 l,float face){
+  l=clamp(l,0.0,1.0);
+  float lum=dot(l,LUM);
+  if(u_dark>0.5){
+    const float KNEE=0.034,ROOM=0.022;
+    float held=lum>KNEE?(KNEE+ROOM*(1.0-exp(-(lum-KNEE)/ROOM)))/lum:1.0;
+    return l*mix(1.0,held,face);
+  }
+  const float FLOOR=0.55;
+  float lift=lum<FLOOR?(FLOOR-lum)/(1.0-lum):0.0;
+  return mix(l,vec3(1.0),lift*face);
+}
+
 void main(){
   vec2 p=v_local,hs=u_box.zw;
   float small=min(hs.x,hs.y);
@@ -267,27 +284,17 @@ void main(){
   }
   vec3 l=mix(sharp,frost,u_frosty*smoothstep(0.30,0.95,t));
 
-  // Copy sits on the face only (every panel's padding is wider than this),
-  // so the face is held to a brightness the copy can be read on, whatever
-  // passes behind it. The rim is free to flare.
-  float face=smoothstep(min(4.0,small*0.16),min(11.0,small*0.42),d)*(1.0-u_clear);
+  float face=smoothstep(min(4.0,small*0.10),min(11.0,small*0.30),d)*(1.0-u_clear);
   float lum=dot(l,LUM);
   l=max(mix(vec3(lum),l,1.45),0.0);
   float across=(p.x/hs.x*0.35+p.y/hs.y)/1.35;       // -1 top left, 1 bottom right
   if(u_dark>0.5){
     l=l*1.35+vec3(0.0050,0.0085,0.0190)+vec3(0.010,0.014,0.024)*sq(max(-across,0.0));
     l=mix(l,vec3(0.0065,0.0075,0.0125),0.9*u_solid);
-    lum=dot(l,LUM);
-    const float KNEE=0.050,ROOM=0.038;
-    float held=lum>KNEE?(KNEE+ROOM*(1.0-exp(-(lum-KNEE)/ROOM)))/lum:1.0;
-    l*=mix(1.0,held,face);
   }else{
     l=mix(l,vec3(1.0),mix(0.26+0.16*sq(max(-across,0.0)),0.92,u_solid));
-    lum=dot(l,LUM);
-    const float FLOOR=0.42;
-    float lift=lum<FLOOR?(FLOOR-lum)/(1.0-lum):0.0;
-    l=mix(l,vec3(1.0),lift*face);
   }
+  l=readable(l,face);
 
   // Light, on the rounded edge only: the face looks straight up, past it all.
   // The key comes from the top left, a softer one from across, and the
@@ -322,6 +329,9 @@ void main(){
       l=mix(l,vec3(1.0),clamp(shine+line*(edge+0.25)+pool*0.42+fresnel*0.35*k,0.0,1.0));
     }
   }
+  // On a chip or a small button the copy sits over the rounded edge itself, so
+  // there the light on it counts as well.
+  if(small<45.0)l=readable(l,face);
   // A gleam runs across as the pane arrives.
   float gleam=exp(-sq((across-mix(-1.4,1.3,u_alpha))/0.22))*(1.0-u_alpha);
   l+=gleam*(u_dark>0.5?0.25:0.4);
